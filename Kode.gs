@@ -3,7 +3,7 @@
  *  PRIVATE FAMILY - Manajemen Les Privat Matematika + CBT TKA
  *  Backend: Kode.gs  (Google Apps Script, runtime V8)
  * ============================================================
- *  - Database  : Google Sheets (dibuat otomatis oleh setupAppEnvironment)
+ *  - Database  : Supabase (PostgreSQL) lewat REST, diakses HANYA dari sini dengan service_role key (tabel dibuat oleh SETUP_SUPABASE.sql)
  *  - Berkas    : Google Drive (poster, gambar soal, bukti bayar)
  *  - API       : REST murni (tanpa HtmlService). Frontend statis memanggil doPost(text/plain)
  *                dengan { action, token, payload } atau { action:'batch', payload:{calls:[...]} }
@@ -14,7 +14,7 @@
 const TZ = 'Asia/Jakarta';
 const SESSION_TTL = 21600; // 6 jam (cache progres ujian)
 const TOKEN_TTL_MS = 12 * 3600 * 1000; // masa berlaku token login
-const APP_VERSION = '2.1.0';
+const APP_VERSION = '2.3.1';
 const PUB_CACHE_KEY = 'pf_pub_v1';
 const JENJANG = ['SD', 'SMP', 'SMA', 'SMK'];
 const JENJANG_BANK = ['SD', 'SMP', 'SMA', 'SMK', '4 SD', '5 SD', '6 SD', '7 SMP', '8 SMP', '9 SMP', '10 SMA', '11 SMA', '12 SMA', '10 SMK', '11 SMK', '12 SMK'];
@@ -38,8 +38,8 @@ const SCHEMA = {
   Absensi: ['id', 'idSiswa', 'tanggal', 'status', 'catatan', 'createdAt'],
   Tagihan: ['id', 'idSiswa', 'bulan', 'nominal', 'status', 'tglBayar', 'linkBukti', 'catatan', 'createdAt', 'spp', 'biayaLain', 'rincian', 'diskon', 'diskonTipe', 'diskonNilai', 'tolak', 'buktiAt', 'trfNama', 'trfTgl', 'trfJam', 'trfMetode'],
   Ujian: ['id', 'judul', 'jenjang', 'durasi', 'akses', 'harga', 'status', 'deskripsi', 'tampilPembahasan', 'createdAt', 'kelas', 'program', 'acakSoal', 'acakOpsi', 'tglTerbit'],
-  Soal: ['id', 'idUjian', 'urutan', 'tipe', 'teks', 'gambar', 'opsiA', 'opsiB', 'opsiC', 'opsiD', 'opsiE', 'kunci', 'bobot', 'pembahasan', 'createdAt', 'idBank', 'wacana'],
-  Bank: ['id', 'tipe', 'teks', 'gambar', 'opsiA', 'opsiB', 'opsiC', 'opsiD', 'opsiE', 'kunci', 'bobot', 'pembahasan', 'jenjang', 'kategori', 'sumber', 'createdAt', 'wacana'],
+  Soal: ['id', 'idUjian', 'urutan', 'tipe', 'teks', 'gambar', 'opsiA', 'opsiB', 'opsiC', 'opsiD', 'opsiE', 'kunci', 'bobot', 'pembahasan', 'createdAt', 'idBank', 'wacana', 'kesulitan', 'dayaBeda'],
+  Bank: ['id', 'tipe', 'teks', 'gambar', 'opsiA', 'opsiB', 'opsiC', 'opsiD', 'opsiE', 'kunci', 'bobot', 'pembahasan', 'jenjang', 'kategori', 'sumber', 'createdAt', 'wacana', 'kesulitan', 'dayaBeda'],
   Hasil: ['id', 'peserta', 'idPeserta', 'namaPeserta', 'idUjian', 'jawaban', 'skor', 'benar', 'salah', 'kosong', 'mulai', 'selesai', 'status', 'kodeRedeem', 'wa'],
   Kode_Redeem: ['kode', 'idUjian', 'status', 'dipakaiOleh', 'tglPakai', 'idPembayaran', 'createdAt'],
   Pembayaran_Ujian: ['id', 'nama', 'wa', 'idUjian', 'nominal', 'buktiUrl', 'status', 'kode', 'catatan', 'createdAt', 'verifiedAt', 'voucher', 'potongan', 'trfNama', 'trfTgl', 'trfJam', 'trfMetode'],
@@ -204,12 +204,12 @@ function tabVer_(name) {
 function bumpData_(name) { _DIRTY[name] = true; delete _TMEMO[name]; }
 /** Dipanggil di akhir setiap permintaan: naikkan versi tabel yang berubah → cache lama mati sendiri. */
 function flushBump_() {
+  flushWrites_();
   Object.keys(_DIRTY).forEach(function (n) {
     const v = uuid_().slice(0, 8);
     cache_().put('tv_' + n, v, 21600); _TVER[n] = v; delete _DIRTY[n]; delete _TMEMO[n]; delete _NOCACHE[n];
   });
 }
-function delRow_(table, row) { table.sh.deleteRow(row); bumpData_(table.name); }
 
 function createResponse(success, data, message) {
   return { success: success, data: data === undefined ? null : data, message: message || '', timestamp: new Date().toISOString() };
@@ -220,12 +220,13 @@ function createResponse(success, data, message) {
 // ============================================================
 
 function ensureSetup_() {
-  if (!prop_('SPREADSHEET_ID')) setupAppEnvironment();
+  if (!prop_('ROOT_FOLDER_ID')) setupAppEnvironment();
 }
 
 /**
  * Jalankan SEKALI dari editor Apps Script (atau otomatis saat web app pertama dibuka).
- * Membuat folder Drive, Spreadsheet database, semua sheet + header, dan data contoh.
+ * Menyiapkan folder Drive (poster, gambar soal, bukti bayar) dan rahasia sesi, lalu memeriksa koneksi Supabase.
+ * Tabel dibuat lewat SETUP_SUPABASE.sql di Supabase (bukan dari sini). Data contoh hanya diisi bila tabel Users masih kosong.
  */
 function setupAppEnvironment() {
   const lock = LockService.getScriptLock();
@@ -251,45 +252,24 @@ function setupAppEnvironment() {
     if (!props.getProperty('SESSION_SECRET')) props.setProperty('SESSION_SECRET', acak_(64));
     _PROP_MEMO = null;
 
-    let ssId = props.getProperty('SPREADSHEET_ID');
-    let ss;
-    let fresh = false;
-    if (!ssId) {
-      ss = SpreadsheetApp.create('PrivateFamily_Database');
-      DriveApp.getFileById(ss.getId()).moveTo(root);
-      ssId = ss.getId();
-      props.setProperty('SPREADSHEET_ID', ssId);
-      fresh = true;
-    } else { ss = SpreadsheetApp.openById(ssId); }
-
-    Object.keys(SCHEMA).forEach(function (name) { initSheet_(ss, name, SCHEMA[name]); });
-    const def = ss.getSheetByName('Sheet1') || ss.getSheetByName('Sheet 1');
-    if (def && ss.getSheets().length > 1) ss.deleteSheet(def);
-    _ss = null;
-
-    if (fresh) seedData_(ss);
-    CacheService.getScriptCache().remove(PUB_CACHE_KEY);
-    Object.keys(SCHEMA).forEach(function (n) { bumpData_(n); }); flushBump_();
-    Logger.log('SETUP SELESAI. Spreadsheet: ' + ss.getUrl());
-    if (fresh) {
+    let kosong = false;
+    try {
+      const r = SUPA.req('get', 'Users?select=id&limit=1');
+      kosong = JSON.parse(r.getContentText() || '[]').length === 0;
+    } catch (e) {
+      throw new Error('Supabase belum siap: ' + e.message + ' (cek SUPABASE_URL, SUPABASE_SERVICE_KEY, dan sudah menjalankan SETUP_SUPABASE.sql).');
+    }
+    if (kosong) {
+      seedData_(null);
+      Logger.log('Tabel kosong -> data contoh diisi.');
       Logger.log('Login admin  -> username: admin  | password: admin123  (SEGERA GANTI)');
       Logger.log('Login siswa  -> username: amanda | password: siswa123');
-    } else { Logger.log('Database lama dipertahankan. Akun dan data tidak diubah.'); }
-    return createResponse(true, { spreadsheetUrl: ss.getUrl() }, 'Setup selesai.');
+    } else { Logger.log('Database Supabase berisi data. Tidak ada yang diubah.'); }
+    CacheService.getScriptCache().remove(PUB_CACHE_KEY);
+    Object.keys(SCHEMA).forEach(function (n) { bumpData_(n); }); flushBump_();
+    Logger.log('SETUP SELESAI.');
+    return createResponse(true, { database: 'supabase' }, 'Setup selesai.');
   } finally { lock.releaseLock(); }
-}
-
-function initSheet_(ss, name, headers) {
-  let sh = ss.getSheetByName(name);
-  if (!sh) {
-    sh = ss.insertSheet(name);
-    sh.getRange(1, 1, 1, headers.length).setValues([headers]).setFontWeight('bold').setBackground('#DBEAFE');
-    sh.setFrozenRows(1);
-    headers.forEach(function (h, i) {
-      if (TEXT_COLS.indexOf(h) > -1) sh.getRange(2, i + 1, Math.max(sh.getMaxRows() - 1, 1), 1).setNumberFormat('@');
-    });
-  }
-  return sh;
 }
 
 function seedData_(ss) {
@@ -361,13 +341,7 @@ function seedData_(ss) {
   ]);
 }
 
-function appendTo_(ss, name, objs) {
-  const sh = ss.getSheetByName(name);
-  const h = SCHEMA[name];
-  const data = objs.map(function (o) { return h.map(function (k) { return o[k] === undefined ? '' : o[k]; }); });
-  sh.getRange(sh.getLastRow() + 1, 1, data.length, h.length).setValues(data);
-  bumpData_(name);
-}
+function appendTo_(ss, name, objs) { append_(name, objs); }
 
 function hashWith_(ss, pw) {
   const salt = prop_('PASS_SALT') || '';
@@ -378,60 +352,130 @@ function hashWith_(ss, pw) {
 //  HELPER DATABASE (batch read/write, tidak ada API Sheets di dalam loop)
 // ============================================================
 
-let _ss = null;
-function db_() {
-  if (_ss) return _ss;
-  const id = prop_('SPREADSHEET_ID');
-  if (!id) throw new Error('Aplikasi belum di-setup. Jalankan setupAppEnvironment().');
-  _ss = SpreadsheetApp.openById(id);
-  return _ss;
+// ============================================================
+//  LAPISAN DATA SUPABASE (pengganti Google Sheets)
+//  Kontrak yang SAMA dengan versi Sheets, sehingga logika bisnis tidak berubah:
+//    readTable_(nama) -> { name, headers, rows:[{kolom..., _row}] }
+//    append_(nama, [obj]) · updateRow_(tabel, row, {kolom:nilai}) · delRow_(tabel, row._row) · rewrite_(tabel, rows)
+//  Catatan: row._row kini berisi KUNCI UTAMA baris (bukan nomor baris Sheets).
+//  Hanya server ini (service_role key di Script Properties) yang mengakses Supabase.
+// ============================================================
+
+/** Kolom bertipe angka (numeric). Selain ini semua kolom bertipe teks, persis seperti di Sheets (TEXT_COLS). */
+const NUM_COLS = ['spp', 'nominal', 'biayaLain', 'diskon', 'diskonNilai', 'durasi', 'harga', 'bobot', 'skor', 'benar', 'salah', 'kosong', 'potongan', 'ukuran', 'bintang', 'kesulitan', 'dayaBeda'];
+/** Kunci utama tiap tabel (default 'id'). */
+const PK_COLS = { AppConfig: 'Key', Kode_Redeem: 'kode', Voucher: 'kode' };
+function pkOf_(name) { return PK_COLS[name] || 'id'; }
+
+const SUPA = {
+  cfg: function () {
+    const url = prop_('SUPABASE_URL'), key = prop_('SUPABASE_SERVICE_KEY');
+    if (!url || !key) throw new Error('SUPABASE_URL / SUPABASE_SERVICE_KEY belum diisi di Script Properties.');
+    return { url: String(url).replace(/\/+$/, ''), key: String(key) };
+  },
+  /** method: get|post|patch|delete. extra: header tambahan. Mengulang otomatis untuk 429/5xx. */
+  req: function (method, path, body, extra) {
+    const c = this.cfg();
+    const headers = { apikey: c.key, Authorization: 'Bearer ' + c.key };
+    if (extra) Object.keys(extra).forEach(function (k) { headers[k] = extra[k]; });
+    const opt = { method: method, headers: headers, muteHttpExceptions: true };
+    if (body !== undefined) { opt.contentType = 'application/json'; opt.payload = JSON.stringify(body); }
+    let res, code;
+    for (let i = 0; i < 3; i++) {
+      res = UrlFetchApp.fetch(c.url + '/rest/v1/' + path, opt);
+      code = res.getResponseCode();
+      if (code !== 429 && code < 500) break;
+      Utilities.sleep(400 * (i + 1));
+    }
+    if (code >= 300) {
+      let msg = res.getContentText();
+      try { const j = JSON.parse(msg); msg = j.message || j.hint || msg; } catch (e) { /* teks biasa */ }
+      throw new Error('Database: ' + String(msg).slice(0, 300));
+    }
+    return res;
+  },
+  rpc: function (fn, args) {
+    const r = this.req('post', 'rpc/' + fn, args || {});
+    const t = r.getContentText();
+    return t ? JSON.parse(t) : null;
+  }
+};
+
+/** Nilai untuk filter PostgREST in.(...) / eq. */
+function inList_(vals) {
+  return '(' + vals.map(function (v) { return '"' + String(v).replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '"'; }).join(',') + ')';
 }
 
-const _colsOk = {};
-/** Tambahkan kolom baru (hasil update aplikasi) ke sheet lama tanpa menyentuh datanya. */
-function ensureColumns_(name, sh) {
-  if (_colsOk[name] || !SCHEMA[name]) return;
-  const h = headersOf_(sh);
-  const miss = SCHEMA[name].filter(function (c) { return h.indexOf(c) < 0; });
-  if (miss.length) sh.getRange(1, h.length + 1, 1, miss.length).setValues([miss]);
-  _colsOk[name] = true;
+/** Objek aplikasi -> objek baris Supabase (hanya kolom yang ada di SCHEMA). */
+function toDb_(name, o, onlyGiven) {
+  const out = {};
+  (onlyGiven ? Object.keys(o) : SCHEMA[name]).forEach(function (c) {
+    if (SCHEMA[name].indexOf(c) < 0) return;
+    let v = o[c];
+    if (v instanceof Date) v = Utilities.formatDate(v, TZ, 'yyyy-MM-dd');
+    if (NUM_COLS.indexOf(c) > -1) {
+      const n = (v === '' || v === null || v === undefined) ? NaN : Number(v);
+      out[c] = isNaN(n) ? null : n;
+    } else {
+      out[c] = (v === undefined || v === null) ? '' : String(v);
+    }
+  });
+  return out;
 }
 
-/** Ambil sheet; sheet baru dari pembaruan aplikasi dibuat otomatis agar spreadsheet lama tetap jalan. */
-function sheetOf_(name) {
-  const ss = db_();
-  let sh = ss.getSheetByName(name);
-  if (!sh && SCHEMA[name]) sh = initSheet_(ss, name, SCHEMA[name]);
-  return sh;
+/** Baris Supabase -> objek aplikasi (null jadi '', seperti sel kosong di Sheets). */
+function fromDb_(name, o) {
+  const r = {};
+  SCHEMA[name].forEach(function (c) { const v = o[c]; r[c] = (v === null || v === undefined) ? '' : v; });
+  r._row = String(o[pkOf_(name)]);
+  return r;
+}
+
+const _PEND = {};   // perubahan updateRow_ yang menunggu dikirim: { tabel: { kunci: {kolom:nilai} } }
+
+/** Kirim semua updateRow_ yang tertunda (banyak baris -> 1 panggilan RPC). Dipanggil otomatis sebelum baca/tulis lain & di akhir permintaan. */
+function flushWrites_() {
+  Object.keys(_PEND).forEach(function (name) {
+    const q = _PEND[name]; delete _PEND[name];
+    const keys = Object.keys(q);
+    if (!keys.length) return;
+    const pk = pkOf_(name);
+    if (keys.length === 1) {
+      SUPA.req('patch', encodeURIComponent(name) + '?' + pk + '=eq.' + encodeURIComponent(keys[0]), toDb_(name, q[keys[0]], true), { Prefer: 'return=minimal' });
+    } else {
+      const rows = keys.map(function (k) { const o = toDb_(name, q[k], true); o[pk] = k; return o; });
+      SUPA.rpc('gas_bulk_update', { p_table: name, p_key: pk, p_rows: rows });
+    }
+  });
+}
+
+function delRow_(table, key) {
+  flushWrites_();
+  SUPA.req('delete', encodeURIComponent(table.name) + '?' + pkOf_(table.name) + '=eq.' + encodeURIComponent(String(key)), undefined, { Prefer: 'return=minimal' });
+  bumpData_(table.name);
 }
 
 function mkTable_(name, headers, rows) {
-  return { name: name, headers: headers, rows: rows, get sh() { return sheetOf_(name); } };
+  return { name: name, headers: headers, rows: rows };
 }
 
 function readTable_(name) {
+  if (!SCHEMA[name]) throw new Error('Tabel ' + name + ' tidak dikenal.');
   const key = 't_' + APP_VERSION + '_' + name + '_' + (_DIRTY[name] ? 'x' : tabVer_(name));
   if (!_DIRTY[name]) {
     let raw = _TMEMO[name];
     if (raw === undefined) { raw = CacheX.getRaw(key); if (raw !== null) _TMEMO[name] = raw; }
     if (raw) { const o = JSON.parse(raw); return mkTable_(name, o.headers, o.rows); }
   }
-  const sh = sheetOf_(name);
-  if (!sh) throw new Error('Sheet ' + name + ' tidak ditemukan.');
-  ensureColumns_(name, sh);
-  const vals = sh.getDataRange().getValues();
-  const headers = vals[0];
+  flushWrites_();
+  const headers = SCHEMA[name];
   const rows = [];
-  for (let i = 1; i < vals.length; i++) {
-    const o = {};
-    let empty = true;
-    for (let j = 0; j < headers.length; j++) {
-      let v = vals[i][j];
-      if (v instanceof Date) v = (v.getFullYear() < 1910 ? Utilities.formatDate(v, TZ, 'HH:mm') : Utilities.formatDate(v, TZ, 'yyyy-MM-dd'));
-      if (v !== '') empty = false;
-      o[headers[j]] = v;
-    }
-    if (!empty) { o._row = i + 1; rows.push(o); }
+  const PAGE = 1000; // batas bawaan PostgREST per permintaan
+  for (let off = 0; ; off += PAGE) {
+    const res = SUPA.req('get', encodeURIComponent(name) + '?select=*&order=_seq.asc&limit=' + PAGE + '&offset=' + off);
+    const part = JSON.parse(res.getContentText() || '[]');
+    for (let i = 0; i < part.length; i++) rows.push(fromDb_(name, part[i]));
+    if (part.length < PAGE) break;
   }
   if (!_DIRTY[name] && !_NOCACHE[name]) {
     const raw = JSON.stringify({ headers: headers, rows: rows });
@@ -440,60 +484,55 @@ function readTable_(name) {
   return mkTable_(name, headers, rows);
 }
 
-function headersOf_(sh) {
-  return sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0];
-}
-
-/** Kolom teks pada sheet Soal dipaksa berformat teks agar ketikan seperti "3,4,12" atau "1,3" tidak berubah jadi tanggal. */
-const SOAL_TEXT_COLS_ = ['teks', 'opsiA', 'opsiB', 'opsiC', 'opsiD', 'opsiE', 'kunci', 'pembahasan', 'wacana'];
-const TRF_TEXT_COLS_ = ['trfNama', 'trfTgl', 'trfJam', 'trfMetode'];
-function textCols_(sh, headers, row, nrows) {
-  const nm = sh.getName();
-  const cols = (nm === 'Soal' || nm === 'Bank') ? SOAL_TEXT_COLS_ : ((nm === 'Tagihan' || nm === 'Pembayaran_Ujian') ? TRF_TEXT_COLS_ : null);
-  if (!cols) return;
-  headers.forEach(function (h, j) {
-    if (cols.indexOf(h) > -1) sh.getRange(row, j + 1, nrows, 1).setNumberFormat('@');
-  });
-}
-
 function append_(name, objs) {
   if (!objs.length) return;
-  const sh = sheetOf_(name);
-  const h = headersOf_(sh);
-  const data = objs.map(function (o) { return h.map(function (k) { return o[k] === undefined ? '' : o[k]; }); });
-  const start = sh.getLastRow() + 1;
-  const need = start + data.length - 1;
-  if (need > sh.getMaxRows()) sh.insertRowsAfter(sh.getMaxRows(), need - sh.getMaxRows() + 200);
-  textCols_(sh, h, start, data.length);
-  sh.getRange(start, 1, data.length, h.length).setValues(data);
+  flushWrites_();
+  const rows = objs.map(function (o) { return toDb_(name, o, false); });
+  for (let i = 0; i < rows.length; i += 300) {
+    SUPA.req('post', encodeURIComponent(name), rows.slice(i, i + 300), { Prefer: 'return=minimal' });
+  }
   bumpData_(name);
 }
 
+/** Ubah sebagian kolom satu baris. Disimpan dulu lalu dikirim berkelompok (lihat flushWrites_). */
 function updateRow_(table, row, fields) {
-  const merged = table.headers.map(function (h) {
-    return Object.prototype.hasOwnProperty.call(fields, h) ? fields[h] : (row[h] === undefined ? '' : row[h]);
-  });
-  textCols_(table.sh, table.headers, row._row, 1);
-  table.sh.getRange(row._row, 1, 1, table.headers.length).setValues([merged]);
+  const q = _PEND[table.name] || (_PEND[table.name] = {});
+  const k = String(row._row);
+  q[k] = Object.assign(q[k] || {}, fields);
   bumpData_(table.name);
 }
 
+/**
+ * Samakan isi tabel dengan daftar `rows`: baris yang tidak ada di daftar dihapus.
+ * Khusus tabel Soal, baris yang diubah di memori (urutan, idBank) ikut disimpan.
+ */
 function rewrite_(table, rows) {
-  const last = table.sh.getLastRow();
-  if (last > 1) table.sh.getRange(2, 1, last - 1, table.headers.length).clearContent();
-  if (rows.length) {
-    const data = rows.map(function (o) { return table.headers.map(function (k) { return o[k] === undefined ? '' : o[k]; }); });
-    textCols_(table.sh, table.headers, 2, data.length);
-    table.sh.getRange(2, 1, data.length, table.headers.length).setValues(data);
+  flushWrites_();
+  const name = table.name, pk = pkOf_(name);
+  if (!rows.length) {
+    SUPA.req('delete', encodeURIComponent(name) + '?' + pk + '=not.is.null', undefined, { Prefer: 'return=minimal' });
+  } else {
+    const keep = {};
+    rows.forEach(function (r) { keep[String(r._row)] = true; });
+    const gone = table.rows.filter(function (r) { return !keep[String(r._row)]; }).map(function (r) { return String(r._row); });
+    for (let i = 0; i < gone.length; i += 40) {
+      SUPA.req('delete', encodeURIComponent(name) + '?' + pk + '=in.' + encodeURIComponent(inList_(gone.slice(i, i + 40))), undefined, { Prefer: 'return=minimal' });
+    }
+    if (name === 'Soal') {
+      const objs = rows.map(function (r) { return toDb_(name, r, false); });
+      for (let i = 0; i < objs.length; i += 300) {
+        SUPA.req('post', encodeURIComponent(name) + '?on_conflict=' + pk, objs.slice(i, i + 300), { Prefer: 'resolution=merge-duplicates,return=minimal' });
+      }
+    }
   }
-  bumpData_(table.name);
+  bumpData_(name);
 }
 
 function withLock_(fn) {
   const lock = LockService.getScriptLock();
   try { lock.waitLock(20000); }
   catch (e) { const er = new Error('Server sedang sibuk. Mencoba lagi...'); er.code = 'BUSY'; throw er; }
-  try { return fn(); } finally { lock.releaseLock(); }
+  try { const r = fn(); flushWrites_(); return r; } finally { lock.releaseLock(); }
 }
 
 function byId_(table, id, key) {
@@ -753,7 +792,7 @@ function itemOf_(id) {
 }
 
 function examPub_(r, jumlahSoal) {
-  return { id: r.id, judul: r.judul, jenjang: r.jenjang, kelas: r.kelas ? String(r.kelas) : '', program: r.program || '', durasi: num_(r.durasi), akses: r.akses, harga: num_(r.harga), deskripsi: r.deskripsi, jumlahSoal: jumlahSoal, tglTerbit: dateStr_(r.tglTerbit), tglPosting: postDate_(r) };
+  return { id: r.id, judul: r.judul, jenjang: r.jenjang, kelas: r.kelas ? String(r.kelas) : '', program: r.program || '', durasi: num_(r.durasi), akses: r.akses, harga: num_(r.harga), deskripsi: r.deskripsi, jumlahSoal: jumlahSoal, skala: skalaOf_(r), tglTerbit: dateStr_(r.tglTerbit), tglPosting: postDate_(r) };
 }
 
 // ============================================================
@@ -1058,8 +1097,50 @@ function normKey_(v) {
   return arr.map(function (x) { return String(x).trim().toUpperCase(); }).filter(Boolean).sort().join(',');
 }
 
-/** Menilai jawaban. Pilihan ganda tunggal: harus sama. Jawaban ganda: himpunan harus sama persis. */
-function grade_(soalList, answers) {
+// ============================================================
+//  PENILAIAN
+//  - Semua ujian selain di bawah : skala 0-100 (persentase berbobot), seperti sebelumnya.
+//  - SMA/SMK KELAS 12            : skala IRT 200-800 (model logistik 2 parameter).
+//      P(benar | theta) = 1 / (1 + exp(-a * (theta - b)))
+//      b = tingkat kesulitan soal (-3 sangat mudah ... +3 sangat sulit), a = daya pembeda (0.1 ... 3, normal = 1)
+//      theta ditaksir dengan Maximum Likelihood pada rentang [-3, 3] (soal kosong dihitung salah),
+//      lalu skor = 500 + 100 * theta, dibatasi 200-800. Skor 500 = titik acuan instrumen (theta 0).
+//      Skor di atas 725 = kategori Istimewa. Soal tanpa parameter memakai b = 0 dan a = 1.
+// ============================================================
+const IRT_JENJANG = ['SMA', 'SMK'];
+const IRT_MIN = 200, IRT_MAX = 800, IRT_ANCHOR = 500, IRT_SCALE = 100, IRT_ISTIMEWA = 725;
+const THETA_MIN = -3, THETA_MAX = 3, THETA_STEP = 0.005;
+
+/** IRT 200-800 hanya untuk ujian SMA/SMK KELAS 12. Semua yang lain (SD, SMP, SMA/SMK kelas 10-11, Umum, atau kelas belum diisi) memakai 0-100. */
+function skalaOf_(ex) { return ex && IRT_JENJANG.indexOf(String(ex.jenjang)) > -1 && String(ex.kelas).trim() === '12' ? 'irt' : 'persen'; }
+function paramNum_(v) { return (v === '' || v === null || v === undefined) ? NaN : Number(v); }
+/** Tingkat kesulitan b (default 0). */
+function irtB_(s) { const n = paramNum_(s.kesulitan); return isNaN(n) ? 0 : Math.max(THETA_MIN, Math.min(THETA_MAX, n)); }
+/** Daya pembeda a (default 1; harus > 0). */
+function irtA_(s) { const n = paramNum_(s.dayaBeda); return (isNaN(n) || n <= 0) ? 1 : Math.min(3, Math.max(0.1, n)); }
+function softplus_(x) { return x > 0 ? x + Math.log1p(Math.exp(-x)) : Math.log1p(Math.exp(x)); }
+
+/** Taksiran kemampuan theta (MLE, kurva log-likelihood cekung sehingga hanya ada satu puncak). items: [{a,b,u}] u=1 benar, 0 salah/kosong. */
+function irtTheta_(items) {
+  if (!items.length) return 0;
+  let best = THETA_MIN, bestLL = -Infinity;
+  const n = Math.round((THETA_MAX - THETA_MIN) / THETA_STEP);
+  for (let k = 0; k <= n; k++) {
+    const th = THETA_MIN + k * THETA_STEP;
+    let ll = 0;
+    for (let i = 0; i < items.length; i++) {
+      const z = items[i].a * (th - items[i].b);
+      ll -= items[i].u ? softplus_(-z) : softplus_(z);
+    }
+    if (ll > bestLL) { bestLL = ll; best = th; }
+  }
+  return best;
+}
+function irtSkor_(theta) { return Math.max(IRT_MIN, Math.min(IRT_MAX, Math.round(IRT_ANCHOR + IRT_SCALE * theta))); }
+function kategoriIrt_(skor) { return skor > IRT_ISTIMEWA ? 'Istimewa' : (skor >= IRT_ANCHOR ? 'Di atas acuan' : 'Di bawah acuan'); }
+
+/** Menilai jawaban. Pilihan ganda tunggal: harus sama. Jawaban ganda & Benar/Salah: himpunan harus sama persis. ex menentukan skala skor. */
+function grade_(soalList, answers, ex) {
   let benar = 0, salah = 0, kosong = 0, got = 0, total = 0;
   const detail = soalList.map(function (s) {
     const w = num_(s.bobot) || 1;
@@ -1079,13 +1160,19 @@ function grade_(soalList, answers) {
     else { ok = false; salah++; }
     return { s: s, ans: ans, ok: ok };
   });
-  return { benar: benar, salah: salah, kosong: kosong, skor: total ? Math.round(got / total * 1000) / 10 : 0, detail: detail };
+  const skala = skalaOf_(ex);
+  if (skala === 'irt') {
+    const theta = irtTheta_(detail.map(function (d) { return { a: irtA_(d.s), b: irtB_(d.s), u: d.ok === true ? 1 : 0 }; }));
+    const skor = detail.length ? irtSkor_(theta) : IRT_MIN;
+    return { benar: benar, salah: salah, kosong: kosong, skor: skor, skala: 'irt', theta: Math.round(theta * 1000) / 1000, kategori: kategoriIrt_(skor), detail: detail };
+  }
+  return { benar: benar, salah: salah, kosong: kosong, skor: total ? Math.round(got / total * 1000) / 10 : 0, skala: 'persen', theta: null, kategori: '', detail: detail };
 }
 
 function resultPayload_(h, ex, soalList, answers) {
-  const g = grade_(soalList, answers);
+  const g = grade_(soalList, answers, ex);
   const out = {
-    sid: h.id, judul: ex.judul, nama: h.namaPeserta, skor: g.skor, benar: g.benar, salah: g.salah, kosong: g.kosong,
+    sid: h.id, judul: ex.judul, nama: h.namaPeserta, skor: g.skor, skala: g.skala, theta: g.theta, kategori: g.kategori, skorMin: g.skala === 'irt' ? IRT_MIN : 0, skorMax: g.skala === 'irt' ? IRT_MAX : 100, benar: g.benar, salah: g.salah, kosong: g.kosong,
     total: soalList.length, mulai: h.mulai, selesai: h.selesai, review: null
   };
   const cfg = {};
@@ -1114,7 +1201,7 @@ function finishExam_(p) {
       return resultPayload_(h, ex, soalList, saved);
     }
     let answers = (p.answers && typeof p.answers === 'object') ? p.answers : (cacheGet_('pf_pg_' + h.id) || {});
-    const g = grade_(soalList, answers);
+    const g = grade_(soalList, answers, ex);
     const fin = nowIso_();
     updateRow_(t, h, { jawaban: JSON.stringify(answers), skor: g.skor, benar: g.benar, salah: g.salah, kosong: g.kosong, selesai: fin, status: 'selesai' });
     cache_().remove('pf_pg_' + h.id);
@@ -1149,7 +1236,8 @@ function studentDash_(p, sess) {
   const soalCount = {};
   readTable_('Soal').rows.forEach(function (s) { soalCount[s.idUjian] = (soalCount[s.idUjian] || 0) + 1; });
   const titles = {};
-  readTable_('Ujian').rows.forEach(function (e) { titles[e.id] = e.judul; });
+  const skl = {};
+  readTable_('Ujian').rows.forEach(function (e) { titles[e.id] = e.judul; skl[e.id] = skalaOf_(e); });
   const exams = readTable_('Ujian').rows.filter(function (e) { return e.status === 'aktif' && (e.akses === 'les' || e.akses === 'trial') && examFits_(e, u); })
     .map(function (e) {
       titles[e.id] = e.judul;
@@ -1167,7 +1255,7 @@ function studentDash_(p, sess) {
     attendance: { total: att.length, hadir: cnt.hadir, izin: cnt.izin, sakit: cnt.sakit, alfa: cnt.alfa, rate: att.length ? Math.round(cnt.hadir / att.length * 1000) / 10 : 0, rows: att.slice(0, 60).map(function (r) { return { tanggal: r.tanggal, status: r.status, catatan: r.catatan }; }) },
     bills: { unpaidCount: unpaid.length, unpaidTotal: unpaid.reduce(function (a, b) { return a + num_(b.nominal); }, 0), rows: bills.map(function (b) { const pt = billParts_(b); return { id: b.id, bulan: b.bulan, nominal: num_(b.nominal), spp: pt.spp, biayaLain: pt.biayaLain, rincian: pt.rincian, diskon: pt.diskon, diskonTipe: pt.diskonTipe, diskonNilai: pt.diskonNilai, status: b.status, tglBayar: b.tglBayar, createdAt: b.createdAt, catatan: b.catatan, buktiUrl: b.linkBukti || '', trf: trfText_(b), trfMetode: b.trfMetode || '', trfNama: b.trfNama || '', trfTgl: b.trfTgl || '', trfJam: b.trfJam || '', tolak: b.tolak || '' }; }) },
     exams: exams,
-    history: hasil.filter(function (h) { return titles[h.idUjian] !== undefined; }).sort(function (a, b) { return String(b.selesai).localeCompare(String(a.selesai)); }).slice(0, 30).map(function (h) { return { sid: h.id, judul: titles[h.idUjian] || 'Ujian', skor: num_(h.skor), selesai: h.selesai }; }),
+    history: hasil.filter(function (h) { return titles[h.idUjian] !== undefined; }).sort(function (a, b) { return String(b.selesai).localeCompare(String(a.selesai)); }).slice(0, 30).map(function (h) { return { sid: h.id, judul: titles[h.idUjian] || 'Ujian', skor: num_(h.skor), skala: skl[h.idUjian] || 'persen', selesai: h.selesai }; }),
     bankInfo: cfg.BANK_INFO || '', waAdmin: cfg.WA_ADMIN || '',
     ttd: cfg.TTD_URL || '', stempel: cfg.STEMPEL_URL || '', qris: cfg.QRIS_URL || '', adminNama: (readTable_('Users').rows.find(function (r) { return r.role === 'admin'; }) || {}).nama || ''
   };
@@ -1589,8 +1677,17 @@ function examDelete_(p) {
 function questionList_(p) {
   const ex = byId_(readTable_('Ujian'), p.idUjian);
   return { exam: examPub_(ex, 0), questions: questionsOf_(ex.id).map(function (s) {
-    return { id: s.id, urutan: num_(s.urutan), tipe: s.tipe, wacana: s.wacana || '', teks: s.teks, gambar: s.gambar, opsiA: s.opsiA, opsiB: s.opsiB, opsiC: s.opsiC, opsiD: s.opsiD, opsiE: s.opsiE, kunci: s.kunci, bobot: num_(s.bobot) || 1, pembahasan: s.pembahasan, idBank: s.idBank || '' };
+    return { id: s.id, urutan: num_(s.urutan), tipe: s.tipe, wacana: s.wacana || '', teks: s.teks, gambar: s.gambar, opsiA: s.opsiA, opsiB: s.opsiB, opsiC: s.opsiC, opsiD: s.opsiD, opsiE: s.opsiE, kunci: s.kunci, bobot: num_(s.bobot) || 1, kesulitan: s.kesulitan, dayaBeda: s.dayaBeda, pembahasan: s.pembahasan, idBank: s.idBank || '' };
   }) };
+}
+
+/** Parameter IRT opsional: kosong = belum dikalibrasi (pakai b=0, a=1). */
+function irtField_(v, min, max, label) {
+  if (v === '' || v === null || v === undefined) return '';
+  const n = Number(String(v).replace(',', '.'));
+  if (isNaN(n)) throw new Error(label + ' harus berupa angka.');
+  if (n < min || n > max) throw new Error(label + ' harus antara ' + min + ' dan ' + max + '.');
+  return Math.round(n * 100) / 100;
 }
 
 /** Validasi & normalisasi satu soal (dipakai editor ujian maupun editor bank soal). */
@@ -1622,7 +1719,9 @@ function qFields_(p) {
     if (tipe === 'ganda' && keys.length < 2) throw new Error('Tipe jawaban ganda memerlukan minimal 2 kunci.');
   }
   const bobot = num_(p.bobot) > 0 ? num_(p.bobot) : 1;
-  return { tipe: tipe, wacana: String(p.wacana || '').trim().slice(0, 20000), teks: teks, gambar: gambar, opsiA: opsi.A, opsiB: opsi.B, opsiC: opsi.C, opsiD: opsi.D, opsiE: opsi.E, kunci: keys.join(','), bobot: bobot, pembahasan: String(p.pembahasan || '').trim().slice(0, 3000) };
+  const kesulitan = irtField_(p.kesulitan, THETA_MIN, THETA_MAX, 'Tingkat kesulitan (b)');
+  const dayaBeda = irtField_(p.dayaBeda, 0.1, 3, 'Daya pembeda (a)');
+  return { tipe: tipe, wacana: String(p.wacana || '').trim().slice(0, 20000), teks: teks, gambar: gambar, opsiA: opsi.A, opsiB: opsi.B, opsiC: opsi.C, opsiD: opsi.D, opsiE: opsi.E, kunci: keys.join(','), bobot: bobot, kesulitan: kesulitan, dayaBeda: dayaBeda, pembahasan: String(p.pembahasan || '').trim().slice(0, 3000) };
 }
 
 function questionSave_(p) {
@@ -1668,7 +1767,7 @@ function bankSync_() {
   miss.forEach(function (s) {
     const u = ex[s.idUjian] || {}, bid = uuid_();
     s.idBank = bid;
-    out.push({ id: bid, tipe: s.tipe, wacana: s.wacana || '', teks: s.teks, gambar: s.gambar, opsiA: s.opsiA, opsiB: s.opsiB, opsiC: s.opsiC, opsiD: s.opsiD, opsiE: s.opsiE, kunci: s.kunci, bobot: s.bobot, pembahasan: s.pembahasan, jenjang: u.jenjang || '', kategori: '', sumber: u.judul || '', createdAt: s.createdAt || nowIso_() });
+    out.push({ id: bid, tipe: s.tipe, wacana: s.wacana || '', teks: s.teks, gambar: s.gambar, opsiA: s.opsiA, opsiB: s.opsiB, opsiC: s.opsiC, opsiD: s.opsiD, opsiE: s.opsiE, kunci: s.kunci, bobot: s.bobot, kesulitan: s.kesulitan, dayaBeda: s.dayaBeda, pembahasan: s.pembahasan, jenjang: u.jenjang || '', kategori: '', sumber: u.judul || '', createdAt: s.createdAt || nowIso_() });
   });
   append_('Bank', out);
   rewrite_(sa, sa.rows);
@@ -1686,7 +1785,7 @@ function bankList_() {
   const rows = readTable_('Bank').rows.sort(function (a, b) { return String(a.createdAt).localeCompare(String(b.createdAt)); });
   return { questions: rows.map(function (b, i) {
     const u = uses[b.id] || [];
-    return { id: b.id, urutan: i + 1, tipe: b.tipe, wacana: b.wacana || '', teks: b.teks, gambar: b.gambar, opsiA: b.opsiA, opsiB: b.opsiB, opsiC: b.opsiC, opsiD: b.opsiD, opsiE: b.opsiE, kunci: b.kunci, bobot: num_(b.bobot) || 1, pembahasan: b.pembahasan, jenjang: b.jenjang || '', kategori: b.kategori || '', sumber: b.sumber || '', dipakai: u.length, paket: u.slice(0, 6) };
+    return { id: b.id, urutan: i + 1, tipe: b.tipe, wacana: b.wacana || '', teks: b.teks, gambar: b.gambar, opsiA: b.opsiA, opsiB: b.opsiB, opsiC: b.opsiC, opsiD: b.opsiD, opsiE: b.opsiE, kunci: b.kunci, bobot: num_(b.bobot) || 1, kesulitan: b.kesulitan, dayaBeda: b.dayaBeda, pembahasan: b.pembahasan, jenjang: b.jenjang || '', kategori: b.kategori || '', sumber: b.sumber || '', dipakai: u.length, paket: u.slice(0, 6) };
   }) };
 }
 
@@ -1731,7 +1830,7 @@ function bankPick_(p) {
       if (!b) return;
       if (have[b.id]) { skipped++; return; }
       have[b.id] = true;
-      out.push({ id: uuid_(), idUjian: ex.id, urutan: ++max, tipe: b.tipe, wacana: b.wacana || '', teks: b.teks, gambar: b.gambar, opsiA: b.opsiA, opsiB: b.opsiB, opsiC: b.opsiC, opsiD: b.opsiD, opsiE: b.opsiE, kunci: b.kunci, bobot: b.bobot, pembahasan: b.pembahasan, createdAt: nowIso_(), idBank: b.id });
+      out.push({ id: uuid_(), idUjian: ex.id, urutan: ++max, tipe: b.tipe, wacana: b.wacana || '', teks: b.teks, gambar: b.gambar, opsiA: b.opsiA, opsiB: b.opsiB, opsiC: b.opsiC, opsiD: b.opsiD, opsiE: b.opsiE, kunci: b.kunci, bobot: b.bobot, kesulitan: b.kesulitan, dayaBeda: b.dayaBeda, pembahasan: b.pembahasan, createdAt: nowIso_(), idBank: b.id });
     });
     append_('Soal', out);
     cache_().remove('pf_q2_' + ex.id);
@@ -1758,9 +1857,38 @@ function questionDelete_(p) {
 }
 
 function resultsList_(p) {
+  const exr = readTable_('Ujian').rows.find(function (u) { return u.id === p.idUjian; });
+  const skala = skalaOf_(exr);
   return readTable_('Hasil').rows.filter(function (h) { return h.idUjian === p.idUjian && h.status === 'selesai'; })
     .sort(function (a, b) { return String(b.selesai).localeCompare(String(a.selesai)); })
-    .map(function (h) { return { sid: h.id, nama: h.namaPeserta, peserta: h.peserta, skor: num_(h.skor), benar: num_(h.benar), salah: num_(h.salah), kosong: num_(h.kosong), selesai: h.selesai, wa: h.wa || '' }; });
+    .map(function (h) { return { sid: h.id, nama: h.namaPeserta, peserta: h.peserta, skala: skala, kat: skala === 'irt' ? kategoriIrt_(num_(h.skor)) : '', skor: num_(h.skor), benar: num_(h.benar), salah: num_(h.salah), kosong: num_(h.kosong), selesai: h.selesai, wa: h.wa || '' }; });
+}
+
+/**
+ * Hitung ulang skor semua hasil selesai pada satu ujian dari jawaban yang tersimpan.
+ * Dipakai setelah parameter IRT (b, a) soal diubah, atau setelah skala ujian berganti (mis. data lama 0-100 -> IRT 200-800).
+ */
+function rescoreExam_(p) {
+  return withLock_(function () {
+    const ex = byId_(readTable_('Ujian'), p.idUjian);
+    cache_().remove('pf_q2_' + ex.id);
+    const soalList = questionsOf_(ex.id);
+    const t = readTable_('Hasil');
+    let total = 0, diubah = 0;
+    t.rows.forEach(function (h) {
+      if (h.idUjian !== ex.id || h.status !== 'selesai') return;
+      let a = {};
+      try { a = JSON.parse(h.jawaban || '{}'); } catch (e) { a = {}; }
+      const g = grade_(soalList, a, ex);
+      total++;
+      if (num_(h.skor) !== g.skor || num_(h.benar) !== g.benar || num_(h.salah) !== g.salah || num_(h.kosong) !== g.kosong || h.skor === '') {
+        updateRow_(t, h, { skor: g.skor, benar: g.benar, salah: g.salah, kosong: g.kosong });
+        diubah++;
+      }
+    });
+    clearPub_();
+    return { total: total, diubah: diubah, skala: skalaOf_(ex) };
+  });
 }
 
 function resultDelete_(p) {
@@ -2136,6 +2264,7 @@ const ROUTES = {
   bankPick: ['admin', bankPick_],
   resultsList: ['admin', resultsList_],
   resultDelete: ['admin', resultDelete_],
+  rescore: ['admin', rescoreExam_],
   uploadImage: ['admin', uploadImage_],
   paymentsList: ['admin', paymentsList_],
   paymentApprove: ['admin', paymentApprove_],
@@ -2181,7 +2310,9 @@ function api(action, token, payload) {
       if (r[0] === 'siswa' && sess.role !== 'siswa') throw new Error('Akses ditolak.');
     }
     _TOKEN_BARU = '';
-    const out = createResponse(true, r[1](payload || {}, sess), '');
+    const data = r[1](payload || {}, sess);
+    flushWrites_();
+    const out = createResponse(true, data, '');
     const tb = _TOKEN_BARU || (sess && sess.tokenBaru) || '';
     if (tb) out.tokenBaru = tb;
     return out;
@@ -2222,6 +2353,14 @@ function backupDatabase() {
   const stamp = Utilities.formatDate(new Date(), TZ, 'yyyyMMdd_HHmm');
   const copy = f.makeCopy('Backup_PrivateFamily_' + stamp, DriveApp.getFolderById(prop_('ROOT_FOLDER_ID')));
   Logger.log('Cadangan dibuat: ' + copy.getUrl());
+}
+/** Hitung ulang skor SEMUA ujian (jalankan sekali setelah memasang sistem IRT agar hasil lama SMA/SMK kelas 12 ikut memakai skala 200-800). */
+function hitungUlangSemuaSkor() {
+  readTable_('Ujian').rows.forEach(function (ex) {
+    const r = rescoreExam_({ idUjian: ex.id });
+    Logger.log(ex.judul + ' [' + r.skala + ']: ' + r.total + ' hasil, ' + r.diubah + ' diperbarui');
+  });
+  flushBump_();
 }
 /** Lupa sandi admin? Jalankan dari editor; sandi baru tampil sekali di Log eksekusi. */
 function resetAdminPassword() {
