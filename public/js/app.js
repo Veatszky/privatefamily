@@ -396,11 +396,14 @@ function navHtml() {
   if (S.route === 'dash' && u && u.role === 'siswa') return '<div class="nav-wrap"><div class="nav glass">' + logoHtml() + '<div class="grow"></div><div class="nav-r nav-user"><span class="avatar sm-av">' + esc(initials(u.nama)) + '</span><div class="nu-info"><div class="row gap-s"><b>' + esc(u.nama) + '</b>' + chip('Siswa', 'blue') + '</div><div class="xs muted">' + esc(u.jenjang) + (u.kelas ? ' Kelas ' + esc(u.kelas) : '') + (u.program ? ' ' + esc(u.program) : '') + ' &bull; @' + esc(u.username) + '</div></div><button class="btn btn-sec s" data-act="pw-modal">' + ico('manage_accounts', 'sm') + '<span class="hide-m">Akun</span></button><button class="btn btn-ghost s" style="color:var(--r-tx)" data-act="logout">' + ico('logout', 'sm') + '<span class="hide-m">Keluar</span></button><button class="icon-btn" data-act="theme" aria-label="Ganti tema">' + ico(isDark() ? 'light_mode' : 'dark_mode') + '</button></div></div></div>';
   const active = S.route === 'exams' ? 'exams' : (S.route === 'home' ? 'home' : '');
   const links = NAV.map(l => '<button data-act="nav" data-to="' + l[0] + '" class="' + (active === l[0] ? 'on' : '') + '">' + l[1] + '</button>').join('');
-  const mlinks = NAV.map(l => '<button data-act="nav" data-to="' + l[0] + '">' + l[1] + '</button>').join('');
+  const NAV_ICO = { home: 'home', programs: 'school', exams: 'quiz', notice: 'campaign', contact: 'call' };
+  const mlinks = NAV.map(l => '<button data-act="nav" data-to="' + l[0] + '" class="' + (active === l[0] ? 'on' : '') + '">' + ico(NAV_ICO[l[0]] || 'chevron_right') + '<span>' + l[1] + '</span></button>').join('') +
+    '<div class="mm-sep"></div><button data-act="theme">' + ico(isDark() ? 'light_mode' : 'dark_mode') + '<span>' + (isDark() ? 'Mode terang' : 'Mode gelap') + '</span></button>' +
+    (u ? '<button data-act="goto-dash">' + ico('dashboard') + '<span>' + (u.role === 'admin' ? 'Panel Admin' : 'Dashboard') + '</span></button>' : '<button data-act="goto-login">' + ico('login') + '<span>Masuk</span></button>');
   const right = '<button class="icon-btn" data-act="theme" aria-label="Ganti tema">' + ico(isDark() ? 'light_mode' : 'dark_mode') + '</button>' +
     (u ? '<button class="btn btn-pri s" data-act="goto-dash">' + ico('dashboard', 'sm') + '<span class="hide-m">' + (u.role === 'admin' ? 'Panel Admin' : 'Dashboard') + '</span></button>'
       : '<button class="btn btn-pri s" data-act="goto-login">Masuk ' + ico('arrow_forward', 'sm') + '</button>') +
-    '<button class="icon-btn burger" data-act="burger" aria-label="Buka menu">' + ico('menu') + '</button>';
+    '<button class="icon-btn burger" data-act="burger" aria-label="Buka menu" aria-expanded="false">' + ico('menu') + '</button>';
   return '<div class="nav-wrap"><div class="nav glass">' + logoHtml() + '<div class="nav-links">' + links + '</div><div class="nav-r">' + right + '</div></div><div class="mmenu glass" id="mmenu">' + mlinks + '</div></div>';
 }
 
@@ -2197,7 +2200,12 @@ const ACT = {
   goto: el => go(el.dataset.to, { id: el.dataset.id || '', open: el.dataset.open || '' }),
   'goto-login': () => loginModal(),
   'goto-dash': () => go(dashRoute()),
-  burger: () => { const m = $('#mmenu'); if (m) m.classList.toggle('open'); },
+  burger: () => {
+    const m = $('#mmenu'); if (!m) return;
+    const open = m.classList.toggle('open'), b = $('.burger');
+    if (b) { b.setAttribute('aria-expanded', open ? 'true' : 'false'); const i = b.querySelector('.ms, .material-symbols-rounded, span'); if (i) i.textContent = open ? 'close' : 'menu'; }
+    if (open) setTimeout(() => document.addEventListener('click', function f(e) { if (!e.target.closest('#mmenu, .burger')) { m.classList.remove('open'); if (b) { b.setAttribute('aria-expanded', 'false'); const i = b.querySelector('.ms, .material-symbols-rounded, span'); if (i) i.textContent = 'menu'; } } document.removeEventListener('click', f); }), 0);
+  },
   'side-open': () => { $('#side').classList.add('open'); $('#scrim').classList.add('on'); },
   'side-close': () => { $('#side').classList.remove('open'); $('#scrim').classList.remove('on'); },
   logout: el => run(el, async () => {
