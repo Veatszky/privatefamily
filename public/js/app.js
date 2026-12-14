@@ -1033,7 +1033,7 @@ function cbtMain() {
     '<div class="seg-s" role="group" aria-label="Ukuran huruf"><button data-act="fs" data-d="-1" aria-label="Perkecil huruf">A-</button><button data-act="fs" data-d="1" aria-label="Perbesar huruf">A+</button></div></div>' +
     qSplit(q.wacana, '<div class="q-text">' + fmt(q.teks) + '</div>' + (q.gambar ? '<img class="qimg" src="' + esc(q.gambar) + '" alt="Gambar soal">' : '') +
     (isBs ? '<p class="sm muted" style="margin-bottom:10px">' + ico('info', 'sm') + ' Tentukan setiap pernyataan Benar atau Salah.</p>' + bsTable(q, bsAns(q), null) : (multi ? '<p class="sm muted" style="margin-bottom:10px">' + ico('info', 'sm') + ' Jawaban benar lebih dari satu. Pilih semuanya.</p>' : '') + '<div role="' + (multi ? 'group' : 'radiogroup') + '">' + opts + '</div>'), false) +
-    '<div class="row between wrapf gap" style="margin-top:22px"><button class="btn btn-sec" data-act="prev"' + (C.cur === 0 ? ' disabled' : '') + '>' + ico('arrow_back', 'sm') + 'Sebelumnya</button>' +
+    '<div class="row between wrapf gap q-actions" style="margin-top:22px"><button class="btn btn-sec" data-act="prev"' + (C.cur === 0 ? ' disabled' : '') + '>' + ico('arrow_back', 'sm') + 'Sebelumnya</button>' +
     '<button class="btn btn-amber" data-act="flag">' + ico('flag', 'sm') + (C.mk[q.id] ? 'Batalkan tanda' : 'Tandai ragu') + '</button>' +
     (last ? '<button class="btn btn-pri" data-act="finish">Selesai ' + ico('flag', 'sm') + '</button>' : '<button class="btn btn-pri" data-act="next">Selanjutnya ' + ico('arrow_forward', 'sm') + '</button>') + '</div></div>';
 }

@@ -609,3 +609,11 @@ html:has(body.print-card){background:#fff!important}
 .q-split.sm .q-passh{margin:0 -12px;padding:8px 12px 6px}
 .q-pass .q-text{position:relative;z-index:1}
 .q-pass,.q-split.sm .q-pass{padding-top:0}.q-passh{top:0}
+
+/* Tombol Sebelumnya / Tandai ragu / Selanjutnya: satu baris sejajar di HP (v2.3.5) */
+@media (max-width:640px){
+  .q-actions{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px!important;flex-wrap:nowrap}
+  .q-actions .btn{width:100%;min-width:0;justify-content:center;padding:12px 6px;font-size:13.5px;gap:4px;line-height:1.2;text-align:center}
+  .q-actions .btn .ms,.q-actions .btn svg{font-size:18px;flex:none}
+}
+@media (max-width:380px){.q-actions .btn{font-size:12.5px;padding:11px 4px}.q-actions .btn .ms{display:none}}
