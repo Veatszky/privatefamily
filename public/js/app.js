@@ -198,6 +198,16 @@ function fmt(text) {
   flushTbl(); flushT();
   return out.join('');
 }
+/** Persamaan display yang lebih lebar dari kotaknya diperkecil agar muat utuh (minimal 62%); jika masih melebihi, tetap bisa digeser. */
+function fitMath(root) {
+  const run = () => (root || document).querySelectorAll('.katex-display').forEach(d => {
+    const k = d.firstElementChild; if (!k || !d.clientWidth) return;
+    k.style.fontSize = ''; const need = d.scrollWidth, have = d.clientWidth;
+    if (need > have + 1) { const f = Math.max(0.62, (have - 4) / need); k.style.fontSize = (f * 100).toFixed(1) + '%'; }
+  });
+  run(); if (document.fonts && document.fonts.ready) document.fonts.ready.then(run);
+}
+window.addEventListener('resize', () => fitMath(document));
 /** Render rumus KaTeX di dalam elemen (menunggu pustaka bila belum termuat). */
 function math(root) {
   const el = root || document.body;
@@ -210,6 +220,7 @@ function math(root) {
         ], ignoredClasses: ['nomath'], throwOnError: false
       });
     } catch (e) { /* abaikan */ }
+    fitMath(el);
   };
   if (window.renderMathInElement) { go(); return; }
   let n = 0;

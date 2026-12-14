@@ -595,3 +595,10 @@ html:has(body.print-card){background:#fff!important}
     radial-gradient(farthest-side at 0 50%,rgba(15,23,42,.22),rgba(0,0,0,0)) left center/10px 100% no-repeat scroll,
     radial-gradient(farthest-side at 100% 50%,rgba(15,23,42,.22),rgba(0,0,0,0)) right center/10px 100% no-repeat scroll}
 @media (max-width:640px){.sol .katex,.q-text .katex,.opt .katex{font-size:1em}.sol{padding:14px}}
+
+/* Pilihan jawaban: label 'Kunci' / 'Jawaban Anda' turun ke baris bawah bila sempit (v2.3.3) */
+.opt{flex-wrap:wrap;row-gap:8px;box-sizing:border-box;overflow:hidden}
+.opt .t{flex:1 1 40%;min-width:0;overflow-wrap:anywhere}
+.opt .chip{flex:none;white-space:nowrap;max-width:100%}
+@media (max-width:480px){.opt{gap:10px;padding:12px}.opt .chip{margin-left:46px}}
+.katex-display>.katex{font-size:inherit}
