@@ -577,7 +577,7 @@ html:has(body.print-card){background:#fff!important}
 /* Persamaan panjang (KaTeX) di soal, opsi, dan pembahasan (v2.3.3)
    - kotak persamaan dibatasi selebar induknya lalu bisa digeser ke samping
    - bayangan di tepi kanan/kiri + scrollbar tipis menandakan masih ada isi */
-.q-text,.sol,.sol>div,.opt .t,.rv,.rv-pr,#rv-card,.q-card,.q-pass,.q-ask,.glass{min-width:0;max-width:100%}
+.q-text,.sol,.sol>div,.opt .t,.rv,.rv-pr,#rv-card,.q-card,.q-pass,.q-ask{min-width:0;max-width:100%}
 .katex-display{display:block;max-width:100%;min-width:0;margin:.8em 0;padding:6px 2px 10px;overflow-x:auto;overflow-y:hidden;
   -webkit-overflow-scrolling:touch;overscroll-behavior-x:contain;touch-action:pan-x pan-y;scrollbar-width:thin;scrollbar-color:var(--pri) transparent;
   background:
@@ -602,3 +602,10 @@ html:has(body.print-card){background:#fff!important}
 .opt .chip{flex:none;white-space:nowrap;max-width:100%}
 @media (max-width:480px){.opt{gap:10px;padding:12px}.opt .chip{margin-left:46px}}
 .katex-display>.katex{font-size:inherit}
+
+/* Judul "WACANA" saat teks wacana di-scroll: latar buram penuh agar tidak menimpa teks (v2.3.4) */
+.q-pass{background:color-mix(in srgb,var(--pri,#2563eb) 5%,var(--card-solid,#fff))}
+.q-passh{background:color-mix(in srgb,var(--pri,#2563eb) 5%,var(--card-solid,#fff));z-index:3;margin:0 -18px;padding:10px 18px 8px;border-bottom:1px solid var(--border)}
+.q-split.sm .q-passh{margin:0 -12px;padding:8px 12px 6px}
+.q-pass .q-text{position:relative;z-index:1}
+.q-pass,.q-split.sm .q-pass{padding-top:0}.q-passh{top:0}
