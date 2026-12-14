@@ -573,3 +573,25 @@ html:has(body.print-card){background:#fff!important}
   .nav-r:not(.nav-user) .btn.s{padding:9px 14px;white-space:nowrap}
   .mmenu{left:12px;right:12px}
 }
+
+/* Persamaan panjang (KaTeX) di soal, opsi, dan pembahasan (v2.3.3)
+   - kotak persamaan dibatasi selebar induknya lalu bisa digeser ke samping
+   - bayangan di tepi kanan/kiri + scrollbar tipis menandakan masih ada isi */
+.q-text,.sol,.sol>div,.opt .t,.rv,.rv-pr,#rv-card,.q-card,.q-pass,.q-ask,.glass{min-width:0;max-width:100%}
+.katex-display{display:block;max-width:100%;min-width:0;margin:.8em 0;padding:6px 2px 10px;overflow-x:auto;overflow-y:hidden;
+  -webkit-overflow-scrolling:touch;overscroll-behavior-x:contain;touch-action:pan-x pan-y;scrollbar-width:thin;scrollbar-color:var(--pri) transparent;
+  background:
+    linear-gradient(to right,var(--card-solid) 30%,rgba(255,255,255,0)) left center/28px 100% no-repeat local,
+    linear-gradient(to left,var(--card-solid) 30%,rgba(255,255,255,0)) right center/28px 100% no-repeat local,
+    radial-gradient(farthest-side at 0 50%,rgba(15,23,42,.22),rgba(0,0,0,0)) left center/10px 100% no-repeat scroll,
+    radial-gradient(farthest-side at 100% 50%,rgba(15,23,42,.22),rgba(0,0,0,0)) right center/10px 100% no-repeat scroll}
+.katex-display::-webkit-scrollbar{height:6px}
+.katex-display::-webkit-scrollbar-thumb{background:var(--pri);border-radius:6px}
+.katex-display::-webkit-scrollbar-track{background:transparent}
+.katex-display>.katex{display:block;width:max-content;min-width:100%;text-align:center}
+.sol .katex-display{background:
+    linear-gradient(to right,var(--t-bg) 30%,rgba(255,255,255,0)) left center/28px 100% no-repeat local,
+    linear-gradient(to left,var(--t-bg) 30%,rgba(255,255,255,0)) right center/28px 100% no-repeat local,
+    radial-gradient(farthest-side at 0 50%,rgba(15,23,42,.22),rgba(0,0,0,0)) left center/10px 100% no-repeat scroll,
+    radial-gradient(farthest-side at 100% 50%,rgba(15,23,42,.22),rgba(0,0,0,0)) right center/10px 100% no-repeat scroll}
+@media (max-width:640px){.sol .katex,.q-text .katex,.opt .katex{font-size:1em}.sol{padding:14px}}
