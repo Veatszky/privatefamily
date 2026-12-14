@@ -126,7 +126,7 @@ const PROGRAM_SMA = ['IPA', 'IPS', 'Bahasa'];
 /** Tingkat ujian TKA: 4-6 SD, 7-9 SMP, 10-12 SMA, 10-12 SMK */
 const TINGKAT = [['SD', 4], ['SD', 5], ['SD', 6], ['SMP', 7], ['SMP', 8], ['SMP', 9], ['SMA', 10], ['SMK', 10], ['SMA', 11], ['SMK', 11], ['SMA', 12], ['SMK', 12]];
 const stars = n => '<span class="stars" aria-label="' + n + ' dari 5 bintang">' + [1, 2, 3, 4, 5].map(i => '<i class="' + (i <= n ? 'on' : '') + '">&#9733;</i>').join('') + '</span>';
-/* ---------- SKOR: IRT 200-800 (SMA/SMK) atau 0-100 ---------- */
+/* ---------- SKOR: IRT 200-800 (SMA/SMK kelas 12) atau 0-100 ---------- */
 const IRT = { min: 200, max: 800, acuan: 500, istimewa: 725 };
 const isIrt = x => !!x && x.skala === 'irt';
 const irtVerdict = skor => skor > IRT.istimewa ? ['Istimewa', 'green', 'Skor di atas ' + IRT.istimewa + '. Penguasaan materi Anda sangat kuat.'] : (skor >= IRT.acuan ? ['Di atas acuan', 'blue', 'Sudah di atas titik acuan ' + IRT.acuan + '. Pelajari pembahasan untuk menembus ' + IRT.istimewa + '.'] : ['Di bawah acuan', 'red', 'Masih di bawah titik acuan ' + IRT.acuan + '. Pelajari pembahasan dan coba lagi.']);
@@ -140,7 +140,7 @@ const skorTxt = h => isIrt(h) ? h.skor + '<span class="xs muted"> / 800</span>' 
 const irtChip = q => { const kosong = (q.kesulitan === '' || q.kesulitan == null) && (q.dayaBeda === '' || q.dayaBeda == null); return chip(kosong ? 'Belum dikalibrasi' : 'b ' + ((q.kesulitan === '' || q.kesulitan == null) ? 0 : q.kesulitan) + ' | a ' + ((q.dayaBeda === '' || q.dayaBeda == null) ? 1 : q.dayaBeda), kosong ? 'amber' : 'blue'); };
 const IRT_FIELDS = '<div class="fg2" style="margin-top:14px"><div class="field"><label class="lbl" for="qe-b">Tingkat kesulitan (b)</label><input class="inp" id="qe-b" type="number" min="-3" max="3" step="0.01" placeholder="0" inputmode="decimal"><p class="xs muted" style="margin-top:4px">Dari -3 (sangat mudah) sampai +3 (sangat sulit). Kosong = 0.</p></div>' +
   '<div class="field"><label class="lbl" for="qe-a">Daya pembeda (a)</label><input class="inp" id="qe-a" type="number" min="0.1" max="3" step="0.01" placeholder="1" inputmode="decimal"><p class="xs muted" style="margin-top:4px">0,1 sampai 3 (umumnya 0,5 - 2,5). Kosong = 1.</p></div></div>' +
-  '<p class="xs muted" style="margin-top:10px">Parameter ini dipakai pada ujian <b>SMA/SMK</b> (skor IRT 200-800). Pada ujian SD/SMP (0-100) yang dipakai adalah bobot.</p>';
+  '<p class="xs muted" style="margin-top:10px">Parameter ini dipakai pada ujian <b>kelas 12 SMA/SMK</b> (skor IRT 200-800). Pada ujian jenjang/kelas lain (0-100) yang dipakai adalah bobot.</p>';
 const levelLabel = e => (e.kelas ? 'Kelas ' + e.kelas + ' ' : '') + e.jenjang + (e.program ? ' ' + e.program : '');
 const JENJANG_LABEL = { SD: 'SD (Kelas 1-6)', SMP: 'SMP (Kelas 7-9)', SMA: 'SMA (Kelas 10-12)', SMK: 'SMK (Kelas 10-12)' };
 
@@ -396,11 +396,14 @@ function navHtml() {
   if (S.route === 'dash' && u && u.role === 'siswa') return '<div class="nav-wrap"><div class="nav glass">' + logoHtml() + '<div class="grow"></div><div class="nav-r nav-user"><span class="avatar sm-av">' + esc(initials(u.nama)) + '</span><div class="nu-info"><div class="row gap-s"><b>' + esc(u.nama) + '</b>' + chip('Siswa', 'blue') + '</div><div class="xs muted">' + esc(u.jenjang) + (u.kelas ? ' Kelas ' + esc(u.kelas) : '') + (u.program ? ' ' + esc(u.program) : '') + ' &bull; @' + esc(u.username) + '</div></div><button class="btn btn-sec s" data-act="pw-modal">' + ico('manage_accounts', 'sm') + '<span class="hide-m">Akun</span></button><button class="btn btn-ghost s" style="color:var(--r-tx)" data-act="logout">' + ico('logout', 'sm') + '<span class="hide-m">Keluar</span></button><button class="icon-btn" data-act="theme" aria-label="Ganti tema">' + ico(isDark() ? 'light_mode' : 'dark_mode') + '</button></div></div></div>';
   const active = S.route === 'exams' ? 'exams' : (S.route === 'home' ? 'home' : '');
   const links = NAV.map(l => '<button data-act="nav" data-to="' + l[0] + '" class="' + (active === l[0] ? 'on' : '') + '">' + l[1] + '</button>').join('');
-  const mlinks = NAV.map(l => '<button data-act="nav" data-to="' + l[0] + '">' + l[1] + '</button>').join('');
+  const NAV_ICO = { home: 'home', programs: 'school', exams: 'quiz', notice: 'campaign', contact: 'call' };
+  const mlinks = NAV.map(l => '<button data-act="nav" data-to="' + l[0] + '" class="' + (active === l[0] ? 'on' : '') + '">' + ico(NAV_ICO[l[0]] || 'chevron_right') + '<span>' + l[1] + '</span></button>').join('') +
+    '<div class="mm-sep"></div><button data-act="theme">' + ico(isDark() ? 'light_mode' : 'dark_mode') + '<span>' + (isDark() ? 'Mode terang' : 'Mode gelap') + '</span></button>' +
+    (u ? '<button data-act="goto-dash">' + ico('dashboard') + '<span>' + (u.role === 'admin' ? 'Panel Admin' : 'Dashboard') + '</span></button>' : '<button data-act="goto-login">' + ico('login') + '<span>Masuk</span></button>');
   const right = '<button class="icon-btn" data-act="theme" aria-label="Ganti tema">' + ico(isDark() ? 'light_mode' : 'dark_mode') + '</button>' +
     (u ? '<button class="btn btn-pri s" data-act="goto-dash">' + ico('dashboard', 'sm') + '<span class="hide-m">' + (u.role === 'admin' ? 'Panel Admin' : 'Dashboard') + '</span></button>'
       : '<button class="btn btn-pri s" data-act="goto-login">Masuk ' + ico('arrow_forward', 'sm') + '</button>') +
-    '<button class="icon-btn burger" data-act="burger" aria-label="Buka menu">' + ico('menu') + '</button>';
+    '<button class="icon-btn burger" data-act="burger" aria-label="Buka menu" aria-expanded="false">' + ico('menu') + '</button>';
   return '<div class="nav-wrap"><div class="nav glass">' + logoHtml() + '<div class="nav-links">' + links + '</div><div class="nav-r">' + right + '</div></div><div class="mmenu glass" id="mmenu">' + mlinks + '</div></div>';
 }
 
@@ -2197,7 +2200,12 @@ const ACT = {
   goto: el => go(el.dataset.to, { id: el.dataset.id || '', open: el.dataset.open || '' }),
   'goto-login': () => loginModal(),
   'goto-dash': () => go(dashRoute()),
-  burger: () => { const m = $('#mmenu'); if (m) m.classList.toggle('open'); },
+  burger: () => {
+    const m = $('#mmenu'); if (!m) return;
+    const open = m.classList.toggle('open'), b = $('.burger');
+    if (b) { b.setAttribute('aria-expanded', open ? 'true' : 'false'); const i = b.querySelector('.ms, .material-symbols-rounded, span'); if (i) i.textContent = open ? 'close' : 'menu'; }
+    if (open) setTimeout(() => document.addEventListener('click', function f(e) { if (!e.target.closest('#mmenu, .burger')) { m.classList.remove('open'); if (b) { b.setAttribute('aria-expanded', 'false'); const i = b.querySelector('.ms, .material-symbols-rounded, span'); if (i) i.textContent = 'menu'; } } document.removeEventListener('click', f); }), 0);
+  },
   'side-open': () => { $('#side').classList.add('open'); $('#scrim').classList.add('on'); },
   'side-close': () => { $('#side').classList.remove('open'); $('#scrim').classList.remove('on'); },
   logout: el => run(el, async () => {

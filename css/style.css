@@ -552,3 +552,24 @@ html:has(body.print-card){background:#fff!important}
 .map-card.open + .map-bk{opacity:1;pointer-events:auto}
 .fab-map{display:none!important}
 @media (prefers-reduced-motion:reduce){.cbt-g .map-card.sheet,.map-bk{transition:none}}
+
+/* ===== Navigasi publik di HP/tablet (v2.3.2) ===== */
+#nav{z-index:50}
+.nav-wrap{position:relative}
+.mmenu .mm-sep{height:1px;margin:6px 8px;background:rgba(148,163,184,.28)}
+.mmenu button{display:flex;align-items:center;gap:12px}
+.mmenu button.on{background:var(--tint2);color:var(--pri)}
+.mmenu button .ms,.mmenu button .material-symbols-rounded{flex:none;color:var(--pri)}
+@media (max-width:900px){
+  .mmenu{position:absolute;left:24px;right:24px;top:calc(100% + 8px);z-index:60;margin:0;background:var(--card-solid);box-shadow:var(--shadow)}
+}
+@media (max-width:640px){
+  .nav{padding:8px 10px;gap:8px}
+  .nav .logo{min-width:0;flex:1 1 auto;gap:8px;font-size:16px}
+  .nav .logo .tile{width:34px;height:34px;flex:none}
+  .nav .logo span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+  .nav-r:not(.nav-user){flex:none;gap:6px}
+  .nav-r:not(.nav-user) > .icon-btn[data-act="theme"]{display:none}
+  .nav-r:not(.nav-user) .btn.s{padding:9px 14px;white-space:nowrap}
+  .mmenu{left:12px;right:12px}
+}
