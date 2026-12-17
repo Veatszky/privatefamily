@@ -183,6 +183,17 @@ function fmt(text) {
   flushTbl(); flushT();
   return out.join('');
 }
+/** Rumus tampilan ($$...$$) yang lebih lebar dari layar (mis. di HP) diperkecil agar muat, tidak terpotong. */
+function fitMath(root) {
+  (root || document).querySelectorAll('.katex-display').forEach(d => {
+    const k = d.firstElementChild; if (!k) return;
+    k.style.fontSize = '';
+    const w = d.clientWidth, sw = k.scrollWidth;
+    if (w > 0 && sw > w) k.style.fontSize = Math.max(0.5, Math.floor((w / sw) * 100) / 100) + 'em';
+  });
+}
+let fitMathT = 0;
+window.addEventListener('resize', () => { clearTimeout(fitMathT); fitMathT = setTimeout(() => fitMath(document), 200); });
 /** Render rumus KaTeX di dalam elemen (menunggu pustaka bila belum termuat). */
 function math(root) {
   const el = root || document.body;
@@ -195,6 +206,7 @@ function math(root) {
         ], ignoredClasses: ['nomath'], throwOnError: false
       });
     } catch (e) { /* abaikan */ }
+    fitMath(el);
   };
   if (window.renderMathInElement) { go(); return; }
   let n = 0;
@@ -384,7 +396,7 @@ function navHtml() {
   const mlinks = NAV.map(l => '<button data-act="nav" data-to="' + l[0] + '">' + l[1] + '</button>').join('');
   const right = '<button class="icon-btn" data-act="theme" aria-label="Ganti tema">' + ico(isDark() ? 'light_mode' : 'dark_mode') + '</button>' +
     (u ? '<button class="btn btn-pri s" data-act="goto-dash">' + ico('dashboard', 'sm') + '<span class="hide-m">' + (u.role === 'admin' ? 'Panel Admin' : 'Dashboard') + '</span></button>'
-      : '<button class="btn btn-pri s" data-act="goto-login">Masuk ' + ico('arrow_forward', 'sm') + '</button>') +
+      : '<button class="btn btn-pri s nav-login" data-act="goto-login">Masuk <span class="hide-xs">' + ico('arrow_forward', 'sm') + '</span></button>') +
     '<button class="icon-btn burger" data-act="burger" aria-label="Buka menu">' + ico('menu') + '</button>';
   return '<div class="nav-wrap"><div class="nav glass">' + logoHtml() + '<div class="nav-links">' + links + '</div><div class="nav-r">' + right + '</div></div><div class="mmenu glass" id="mmenu">' + mlinks + '</div></div>';
 }
@@ -1167,9 +1179,9 @@ function paintReview() {
   const pos = list.findIndex(o => o.i === S.rv.i);
   $('#rv-card').innerHTML = '<div class="glass rv" style="box-shadow:none"><div class="row between wrapf gap"><div class="row gap-s wrapf"><span class="chip chip-blue" style="font-size:14px"><b>Soal ' + (S.rv.i + 1) + '</b></span>' + chip(isBs ? 'Benar / Salah' : x.tipe === 'ganda' ? 'Jawaban ganda' : 'Satu jawaban', 'gray') + '</div>' + st + '</div>' +
     qSplit(x.wacana, '<div class="q-text">' + fmt(x.teks) + '</div>' + (x.gambar ? '<img class="qimg" src="' + esc(x.gambar) + '" alt="Gambar soal">' : '') +
-    (isBs ? bsTable(x, String(x.jawaban || '').split(','), key) + '<p class="xs muted" style="margin-top:6px">Lingkaran hijau = kunci, merah = jawaban Anda yang salah.</p>' : '') + x.opsi.map((o, oi) => { const isKey = key.indexOf(o.k) > -1, isMine = mine.indexOf(o.k) > -1; return '<div class="opt' + (isKey ? ' ok' : (isMine ? ' bad' : '')) + '" style="cursor:default"><span class="l">' + 'ABCDE'[oi] + '</span><span class="t">' + fmt(o.t) + '</span>' + (isKey ? chip('Kunci', 'green') : '') + (isMine ? chip('Jawaban Anda', isKey ? 'green' : 'red') : '') + '</div>'; }).join(''), false, wcHead(r.review, S.rv.i)) +
+    (isBs ? bsTable(x, String(x.jawaban || '').split(','), key) + '<p class="xs muted" style="margin-top:6px">Lingkaran hijau = kunci, merah = jawaban Anda yang salah.</p>' : '') + x.opsi.map((o, oi) => { const isKey = key.indexOf(o.k) > -1, isMine = mine.indexOf(o.k) > -1; return '<div class="opt' + (isKey ? ' ok' : (isMine ? ' bad' : '')) + '" style="cursor:default"><span class="l">' + 'ABCDE'[oi] + '</span><span class="t">' + fmt(o.t) + '</span>' + (isKey || isMine ? '<span class="opt-tags">' + (isKey ? chip('Kunci', 'green') : '') + (isMine ? chip('Jawaban Anda', isKey ? 'green' : 'red') : '') + '</span>' : '') + '</div>'; }).join(''), false, wcHead(r.review, S.rv.i)) +
     (x.pembahasan ? '<div class="sol"><div class="row gap-s" style="color:var(--teal-d);font-weight:800;margin-bottom:8px">' + ico('lightbulb') + 'Pembahasan</div><div>' + fmt(x.pembahasan) + '</div></div>' : '<p class="sm muted" style="margin-top:12px">Pembahasan belum tersedia untuk soal ini.</p>') +
-    '<div class="row between" style="margin-top:16px"><button class="btn btn-sec s" data-act="rv-nav" data-d="-1"' + (pos <= 0 ? ' disabled' : '') + '>' + ico('arrow_back', 'sm') + 'Sebelumnya</button><button class="btn btn-sec s" data-act="rv-nav" data-d="1"' + (pos >= list.length - 1 ? ' disabled' : '') + '>Selanjutnya ' + ico('arrow_forward', 'sm') + '</button></div></div>';
+    '<div class="row between gap-s rv-navb" style="margin-top:16px"><button class="btn btn-sec s" data-act="rv-nav" data-d="-1"' + (pos <= 0 ? ' disabled' : '') + '>' + ico('arrow_back', 'sm') + 'Sebelumnya</button><button class="btn btn-sec s" data-act="rv-nav" data-d="1"' + (pos >= list.length - 1 ? ' disabled' : '') + '>Selanjutnya ' + ico('arrow_forward', 'sm') + '</button></div></div>';
   math($('#rv-card'));
 }
 

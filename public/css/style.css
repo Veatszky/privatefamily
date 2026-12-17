@@ -610,3 +610,22 @@ html:has(body.print-card){background:#fff!important}
 .pvx-frame.hp{width:390px;height:min(844px,100%);border-radius:30px;border:10px solid #0B1220}
 .pvx-frame iframe{width:100%;height:100%;border:0;display:block;background:#fff}
 @media (max-width:640px){.pvx-note{display:none}.pvx-stage{padding:6px}.pvx-frame.hp{border-width:4px;border-radius:18px}}
+
+/* Tampilan HP: label hasil tidak keluar kotak, rumus panjang muat, menu atas tidak tertutup */
+.opt .t{min-width:0;overflow-wrap:anywhere}
+.opt-tags{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end;flex:none}
+.sol{overflow-wrap:anywhere;min-width:0}
+@media (max-width:560px){
+  .opt:has(.opt-tags){flex-wrap:wrap;row-gap:8px}
+  .opt-tags{flex-basis:100%;justify-content:flex-start;padding-left:50px}
+  .nav{padding:8px 8px 8px 12px;gap:6px}
+  .nav .logo{min-width:0;font-size:16px;gap:8px}
+  .nav .logo span:last-child{overflow:hidden;text-overflow:ellipsis}
+  .nav .logo .tile{width:32px;height:32px;flex:none}
+  .nav-r{gap:4px;flex:none}
+  .nav-login{padding:8px 14px}
+  .hide-xs{display:none}
+  .sol{padding:14px 12px}
+}
+.rv-navb .btn{min-width:0}
+@media (max-width:560px){.rv-navb .btn{flex:1;justify-content:center;padding:10px 8px}}
