@@ -1028,18 +1028,32 @@ function wacanaSave_(p) {
 
 /** Hapus wacana. Soal yang memakainya tetap ada, hanya menjadi soal tanpa wacana. */
 function wacanaDelete_(p) {
+  /* Wacana dihapus bersama semua soal yang memakainya (di Bank Soal dan di paket ujian); nomor soal ujian diurutkan ulang. */
   return withLock_(function () {
     const t = readTable_('Wacana');
     const w = byId_(t, p.id), id = String(w.id);
     const bt = readTable_('Bank'), st = readTable_('Soal');
-    let n = 0; const ex = {};
-    bt.rows.forEach(function (r) { if (String(r.idWacana) === id) { r.idWacana = ''; n++; } });
-    st.rows.forEach(function (r) { if (String(r.idWacana) === id) { r.idWacana = ''; n++; ex[r.idUjian] = true; } });
-    if (n) { rewrite_(bt, bt.rows); rewrite_(st, st.rows); }
+    const ex = {}; let cand = driveIdsIn_([w.isi]);
+    const bDel = bt.rows.filter(function (r) { return String(r.idWacana) === id; });
+    const sDel = st.rows.filter(function (r) { return String(r.idWacana) === id; });
+    bDel.concat(sDel).forEach(function (r) { cand = cand.concat(soalIds_(r)); });
+    sDel.forEach(function (r) { ex[r.idUjian] = true; });
+    if (bDel.length) rewrite_(bt, bt.rows.filter(function (r) { return String(r.idWacana) !== id; }));
+    if (sDel.length) {
+      const rest = st.rows.filter(function (r) { return String(r.idWacana) !== id; });
+      Object.keys(ex).forEach(function (eid) {
+        let n = 0;
+        groupOrder_(rest.filter(function (x) { return String(x.idUjian) === String(eid); })
+          .sort(function (a, b) { return num_(a.urutan) - num_(b.urutan); }))
+          .forEach(function (x) { x.urutan = ++n; });
+      });
+      rewrite_(st, rest);
+    }
     delRow_(t, w._row);
-    trashUnreferenced_(driveIdsIn_([w.isi]));
+    trashUnreferenced_(cand);
     Object.keys(ex).forEach(dropQCache_);
-    return { unlinked: n, list: wacanaList_() };
+    clearPub_();
+    return { bank: bDel.length, ujian: sDel.length, exams: Object.keys(ex).length, list: wacanaList_() };
   });
 }
 

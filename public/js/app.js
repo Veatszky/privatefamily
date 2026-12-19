@@ -2280,10 +2280,14 @@ function wcPanelHtml() {
 async function wcDelete(id) {
   const w = wcFind(bankWl(), id); if (!w) return;
   const n = w.bank + w.ujian;
-  if (!(await confirmBox('Hapus <b>' + esc(w.judul) + '</b>?' + (n ? ' Wacana ini dipakai ' + esc(wcUse(w)) + '. Soal-soal tersebut tetap ada, tetapi menjadi soal tanpa wacana.' : ''), 'Hapus wacana', true, 'Hapus wacana?'))) return;
+  const msg = 'Hapus <b>' + esc(w.judul) + '</b>?' + (n
+    ? '<br><br>Semua soal yang memakai wacana ini <b>ikut terhapus permanen</b>: ' + esc(wcUse(w)) + '. Nomor soal di ujian yang terkena akan diurutkan ulang.<br><br>Bila soalnya masih ingin dipakai, batalkan lalu ganti dulu wacananya di editor soal.'
+    : ' Wacana ini belum dipakai soal mana pun.');
+  if (!(await confirmBox(msg, n ? 'Hapus wacana & ' + n + ' soal' : 'Hapus wacana', true, 'Hapus wacana?'))) return;
   const d = await api('wacanaDelete', { id: id });
-  bust('bk'); bust('ql:'); bust('pub');
-  toast('Wacana dihapus.' + (d.unlinked ? ' ' + d.unlinked + ' soal kini tanpa wacana.' : ''), 'success'); aBank();
+  bust('bk'); bust('ql:'); bust('pub'); bust('xlist');
+  const k = (d.bank || 0) + (d.ujian || 0);
+  toast('Wacana dihapus' + (k ? ' beserta ' + (d.bank ? d.bank + ' soal di Bank Soal' : '') + (d.bank && d.ujian ? ' dan ' : '') + (d.ujian ? d.ujian + ' soal di ' + d.exams + ' ujian' : '') : '') + '.', 'success'); aBank();
 }
 
 /* ---------- soal ujian: kelompok wacana + atur urutan ---------- */
