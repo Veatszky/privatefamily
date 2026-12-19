@@ -380,6 +380,31 @@ function refreshThemeIcons() { const d = document.documentElement.getAttribute('
 /* =====================================================================
    SITUS PUBLIK: navigasi, footer, beranda, katalog ujian, beli akses, login
    ===================================================================== */
+/* Slideshow poster beranda: ganti otomatis tiap POSTER_DETIK (2-10 detik, diatur admin), bisa dijeda/dilanjutkan. */
+const CAR = { paused: false, t: Date.now() };
+const carSec = () => Math.min(10, Math.max(2, parseInt(cfgv('POSTER_DETIK'), 10) || 5));
+function carIdx(c) { return Math.round(c.scrollLeft / Math.max(1, c.clientWidth + 12)); }
+function carGo(i) {
+  const c = document.getElementById('car'); if (!c) return;
+  const n = c.children.length; if (n < 2) return;
+  i = (i + n) % n; CAR.t = Date.now();
+  c.scrollTo({ left: c.children[i].offsetLeft - c.offsetLeft, behavior: 'smooth' });
+}
+function carDots() {
+  const c = document.getElementById('car'), d = document.getElementById('car-dots'); if (!c || !d) return;
+  const i = carIdx(c); [...d.children].forEach((b, j) => b.classList.toggle('on', j === i));
+}
+function carPaint() {
+  const b = document.getElementById('car-pp'); if (!b) return;
+  b.innerHTML = ico(CAR.paused ? 'play_arrow' : 'pause', 'sm') + '<span>' + (CAR.paused ? 'Lanjutkan' : 'Jeda') + '</span>';
+  b.setAttribute('aria-label', CAR.paused ? 'Lanjutkan slideshow' : 'Jeda slideshow');
+}
+setInterval(() => {
+  const c = document.getElementById('car');
+  if (!c || CAR.paused || document.hidden || c.children.length < 2) { CAR.t = Math.max(CAR.t, Date.now() - carSec() * 1000 + 500); return; }
+  if (Date.now() - CAR.t >= carSec() * 1000) carGo(carIdx(c) + 1);
+}, 250);
+document.addEventListener('scroll', e => { if (e.target && e.target.id === 'car') carDots(); }, true);
 const cfgv = k => (S.pub && S.pub.cfg && S.pub.cfg[k]) || '';
 const appName = () => cfgv('APP_NAME') || 'Private Family';
 const isDark = () => document.documentElement.getAttribute('data-theme') === 'dark';
@@ -500,7 +525,9 @@ function homeHtml(p) {
   const posters = by('poster');
   const car = posters.length
     ? '<div class="car-wrap"><div class="carousel" id="car">' + posters.map(x => '<div><img src="' + esc(x.gambar) + '" alt="' + esc(x.judul) + '" loading="lazy">' + (x.judul ? '<div class="cap">' + esc(x.judul) + '</div>' : '') + '</div>').join('') + '</div>' +
-    (posters.length > 1 ? '<button class="car-btn l" data-act="car" data-d="-1" aria-label="Sebelumnya">' + ico('chevron_left') + '</button><button class="car-btn r" data-act="car" data-d="1" aria-label="Berikutnya">' + ico('chevron_right') + '</button>' : '') + '</div>'
+    (posters.length > 1 ? '<button class="car-btn l" data-act="car" data-d="-1" aria-label="Sebelumnya">' + ico('chevron_left') + '</button><button class="car-btn r" data-act="car" data-d="1" aria-label="Berikutnya">' + ico('chevron_right') + '</button>' +
+      '<div class="car-ctl"><div class="car-dots" id="car-dots">' + posters.map((x, i) => '<button type="button" class="' + (i ? '' : 'on') + '" data-act="car-go" data-i="' + i + '" aria-label="Poster ' + (i + 1) + '"></button>').join('') + '</div>' +
+      '<button type="button" class="car-pp" id="car-pp" data-act="car-pp" aria-label="' + (CAR.paused ? 'Lanjutkan slideshow' : 'Jeda slideshow') + '">' + ico(CAR.paused ? 'play_arrow' : 'pause', 'sm') + '<span>' + (CAR.paused ? 'Lanjutkan' : 'Jeda') + '</span></button></div>' : '') + '</div>'
     : empty('image', 'Belum ada poster', 'Poster dan info terbaru akan tampil di sini.');
   const notices = by('pengumuman').map(n => '<div class="notice"><div class="row between">' + chip(n.ekstra || 'Info', 'blue') + '<span class="xs muted">' + esc(fmtDate(n.createdAt)) + '</span></div><h5>' + esc(n.judul) + '</h5><p class="sm muted">' + esc(n.isi) + '</p></div>').join('');
   const exams = (p.exams || []).slice().sort(trialFirst).slice(0, 3).map(e => examCard(e)).join('');
@@ -1939,6 +1966,7 @@ function homeAdminHtml() {
     '<div class="glass pad" style="margin-bottom:24px"><h3 class="row gap-s" style="font-size:18px;margin-bottom:4px">' + ico('rate_review') + 'Testimoni Siswa <span class="chip chip-gray">' + cache.tlist.data.length + '</span>' + (cache.tlist.data.some(t => t.status === 'menunggu') ? chip(cache.tlist.data.filter(t => t.status === 'menunggu').length + ' menunggu', 'amber') : '') + '</h3><p class="sm muted" style="margin-bottom:12px">Siswa menulis testimoni dari dashboard mereka. Testimoni baru atau yang diubah <b>menunggu persetujuan Anda</b> dan baru tampil di beranda setelah disetujui.</p>' +
     (cache.tlist.data.length ? cache.tlist.data.slice().sort((x, y) => (y.status === 'menunggu') - (x.status === 'menunggu')).map(t => '<div class="notice row between gap wrapf"><div style="min-width:0;flex:1 1 240px"><div class="row gap-s wrapf"><b>' + esc(t.nama) + '</b>' + chip(t.kelas, 'blue') + (t.bintang ? stars(t.bintang) : '') + (t.status === 'menunggu' ? chip('Menunggu persetujuan', 'amber') : t.status === 'tidak' ? chip('Disembunyikan', 'gray') : chip('Tampil di beranda', 'green')) + '</div><div class="sm muted">' + esc(t.isi) + '</div></div><div class="acts">' + (t.status === 'menunggu' ? '<button class="btn btn-teal s" data-act="testi-vis" data-id="' + esc(t.id) + '" data-v="1">' + ico('check', 'sm') + 'Setujui</button><button class="btn btn-sec s" style="color:var(--r-tx)" data-act="testi-vis" data-id="' + esc(t.id) + '" data-v="0">Tolak</button>' : '<button class="icon-btn" data-act="testi-vis" data-id="' + esc(t.id) + '" data-v="' + (t.status === 'tampil' ? '0' : '1') + '" aria-label="' + (t.status === 'tampil' ? 'Sembunyikan' : 'Tampilkan') + '" title="' + (t.status === 'tampil' ? 'Sembunyikan' : 'Tampilkan') + '">' + ico(t.status === 'tampil' ? 'visibility_off' : 'visibility') + '</button>') + '<button class="icon-btn danger" data-act="testi-rm" data-id="' + esc(t.id) + '" aria-label="Hapus">' + ico('delete') + '</button></div></div>').join('') : '<p class="sm muted">Belum ada testimoni dari siswa.</p>') + '</div>' +
     CT.map(t => { const list = items.filter(i => i.tipe === t[0]); return '<div class="glass pad" style="margin-bottom:20px"><div class="row between wrapf gap" style="margin-bottom:10px"><h3 class="row gap-s" style="font-size:18px">' + ico(t[2]) + t[1] + ' <span class="chip chip-gray">' + list.length + '</span></h3><button class="btn btn-sec s" data-act="ct-edit" data-t="' + t[0] + '" data-id="">' + ico('add', 'sm') + 'Tambah</button></div>' +
+      (t[0] === 'poster' ? '<div class="pst-set"><span class="row gap-s">' + ico('slideshow', 'sm') + '<b>Slideshow di beranda:</b> ganti poster setiap</span><select class="inp" id="pst-sec" aria-label="Durasi tiap poster">' + [2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => '<option value="' + n + '"' + (n === (Math.min(10, Math.max(2, parseInt(c.POSTER_DETIK, 10) || 5))) ? ' selected' : '') + '>' + n + ' detik</option>').join('') + '</select><span class="xs muted">Tersimpan otomatis. Pengunjung bisa menjeda dan melanjutkan slideshow.</span></div>' : '') +
       (list.length ? (t[0] === 'poster' ? '<div class="grid g4" style="gap:14px">' + list.map(i => '<div class="glass" style="padding:10px;box-shadow:none"><img class="rimg" style="width:100%;aspect-ratio:4/5;object-fit:contain;background:var(--tint);margin:0 0 8px" src="' + esc(i.gambar) + '" alt="' + esc(i.judul) + '" loading="lazy"><div class="row between gap-s"><span class="sm" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(i.judul || 'Poster') + '</span><div class="row"><button class="icon-btn" data-act="ct-edit" data-t="poster" data-id="' + esc(i.id) + '" aria-label="Ubah">' + ico('edit') + '</button><button class="icon-btn danger" data-act="ct-del" data-id="' + esc(i.id) + '" aria-label="Hapus">' + ico('delete') + '</button></div></div></div>').join('') + '</div>'
         : list.map(i => '<div class="notice row between gap"><div style="min-width:0"><div class="row gap-s wrapf"><b>' + esc(i.judul) + '</b>' + (i.aktif === 'tidak' ? chip('Disembunyikan', 'gray') : '') + (i.ekstra ? chip(i.ekstra, 'blue') : '') + '</div><div class="sm muted" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:640px">' + esc(i.isi || '') + '</div></div><div class="acts"><button class="icon-btn" data-act="ct-edit" data-t="' + t[0] + '" data-id="' + esc(i.id) + '" aria-label="Ubah">' + ico('edit') + '</button><button class="icon-btn danger" data-act="ct-del" data-id="' + esc(i.id) + '" aria-label="Hapus">' + ico('delete') + '</button></div></div>').join('')) : '<p class="sm muted">Belum ada item.</p>') + '</div>'; }).join('');
 }
@@ -2541,7 +2569,9 @@ const ACT = {
   'bp-send': el => run(el, sendProof),
   'inv-open': el => run(el, async () => { if (S.user && S.user.role === 'admin' && !cache.cfg) cache.cfg = { data: await api('configGet', {}) }; invoiceOpen(el.dataset.id); }),
   'inv-print': el => invoicePrint(el.dataset.id),
-  car: el => { const c = $('#car'); if (c) c.scrollBy({ left: num(el.dataset.d) * Math.max(240, c.clientWidth * 0.8), behavior: 'smooth' }); },
+  car: el => { const c = $('#car'); if (c) carGo(carIdx(c) + num(el.dataset.d)); },
+  'car-go': el => carGo(num(el.dataset.i)),
+  'car-pp': () => { CAR.paused = !CAR.paused; CAR.t = Date.now(); carPaint(); },
   'pw-toggle': el => { const i = $('input', el.parentNode); if (!i) return; const show = i.type === 'password'; i.type = show ? 'text' : 'password'; el.innerHTML = ico(show ? 'visibility_off' : 'visibility'); },
   /* beranda & katalog */
   'ex-j': el => { S.f.j = el.dataset.j; refreshExGrid(); },
@@ -2895,6 +2925,10 @@ document.addEventListener('focusin', ev => { const id = ev.target.id || ''; if (
 document.addEventListener('change', ev => {
   const t = ev.target, id = t.id || '';
   if (id === 'cd-size') { PY.size = num(t.value) || 15; PY.page = 1; paintPay(); }
+  else if (id === 'pst-sec') {
+    const v = String(Math.min(10, Math.max(2, num(t.value) || 5)));
+    api('configSave', { values: { POSTER_DETIK: v } }).then(() => { if (cache.cfg && cache.cfg.data) cache.cfg.data.POSTER_DETIK = v; if (S.pub && S.pub.cfg) S.pub.cfg.POSTER_DETIK = v; bust('pub'); ls.del('pf_pub'); toast('Slideshow poster: ganti setiap ' + v + ' detik.', 'success'); }).catch(e => toast(e.message, 'error'));
+  }
   else if (id === 'rs-tm' || id === 'bp-tm') trfSync();
   else if (id === 'kp-y') { KP.y = t.value; }
   else if (/^bk-[jtkw]$/.test(id)) { KB[id.slice(3)] = t.value; KB.n = 50; paintBank(); }

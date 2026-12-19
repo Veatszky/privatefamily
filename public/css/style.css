@@ -699,3 +699,14 @@ html:has(body.print-card){background:#fff!important}
   .cbt-top .btn.s{padding:8px 12px}
   .q-card .seg-s{margin-left:auto}
 }
+
+/* slideshow poster */
+.car-ctl{display:flex;align-items:center;justify-content:center;gap:12px;margin-top:12px;flex-wrap:wrap}
+.car-dots{display:flex;gap:6px;flex-wrap:wrap;justify-content:center}
+.car-dots button{width:9px;height:9px;padding:0;border:0;border-radius:999px;background:var(--border);cursor:pointer;transition:all .2s}
+.car-dots button.on{width:26px;background:var(--pri)}
+.car-pp{display:inline-flex;align-items:center;gap:4px;padding:6px 14px;border-radius:999px;border:1px solid var(--border);background:var(--card-solid);color:var(--text);font:inherit;font-size:13px;font-weight:700;cursor:pointer}
+.car-pp:hover{border-color:var(--pri);color:var(--pri)}
+.car-wrap .car-btn{top:calc(50% - 22px)}
+.pst-set{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 14px;padding:10px 14px;border-radius:14px;background:var(--tint2);font-size:14px}
+.pst-set select.inp{width:auto;padding:8px 12px}

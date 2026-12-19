@@ -2152,7 +2152,7 @@ function codeGenerate_(p) {
 // ============================================================
 
 const CONTENT_TYPES = ['hero', 'fitur', 'tentang', 'statistik', 'program', 'pengumuman', 'poster'];
-const CONFIG_KEYS = ['APP_NAME', 'TAGLINE', 'WA_ADMIN', 'EMAIL', 'JAM_LAYANAN', 'BANK_INFO', 'KOTA', 'ALAMAT', 'MAP_URL'];
+const CONFIG_KEYS = ['APP_NAME', 'TAGLINE', 'WA_ADMIN', 'EMAIL', 'JAM_LAYANAN', 'BANK_INFO', 'KOTA', 'ALAMAT', 'MAP_URL', 'POSTER_DETIK'];
 
 function contentList_() {
   return readTable_('Konten_Beranda').rows.map(function (r) { return { id: r.id, tipe: r.tipe, judul: r.judul, isi: r.isi, ekstra: r.ekstra, gambar: r.gambar, ukuran: ukuran_(r.ukuran), urutan: num_(r.urutan), aktif: r.aktif }; })
