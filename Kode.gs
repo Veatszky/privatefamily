@@ -753,10 +753,12 @@ function itemOf_(id) {
     const ut = readTable_('Ujian').rows;
     const ok = paketIds_(pk).filter(function (i) { return ut.some(function (u) { return u.id === i && u.status === 'aktif' && u.akses === 'berbayar'; }); });
     if (!ok.length) throw new Error('Paket ini belum berisi ujian aktif.');
+    if (!ok.some(function (i) { return questionsOf_(i).length > 0; })) throw new Error('Paket ini belum tersedia (coming soon). Soalnya sedang disiapkan.');
     return { id: pk.id, judul: pk.judul, harga: num_(pk.harga) };
   }
   const ex = byId_(readTable_('Ujian'), id);
   if (ex.akses !== 'berbayar' || ex.status !== 'aktif') throw new Error('Ujian ini tidak memerlukan pembayaran.');
+  if (!questionsOf_(ex.id).length) throw new Error('Ujian ini belum tersedia (coming soon). Soalnya sedang disiapkan.');
   return { id: ex.id, judul: ex.judul, harga: num_(ex.harga) };
 }
 

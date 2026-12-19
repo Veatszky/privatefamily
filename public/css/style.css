@@ -710,3 +710,6 @@ html:has(body.print-card){background:#fff!important}
 .car-wrap .car-btn{top:calc(50% - 22px)}
 .pst-set{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 14px;padding:10px 14px;border-radius:14px;background:var(--tint2);font-size:14px}
 .pst-set select.inp{width:auto;padding:8px 12px}
+
+/* tombol Coming Soon (ujian belum punya soal): tidak bisa ditekan */
+.btn.btn-soon,.btn.btn-soon:hover{background:var(--a-bg);color:var(--a-tx);border:1px dashed currentColor;cursor:not-allowed;opacity:1;box-shadow:none;transform:none;pointer-events:none}
