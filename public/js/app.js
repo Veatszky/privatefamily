@@ -126,21 +126,6 @@ const PROGRAM_SMA = ['IPA', 'IPS', 'Bahasa'];
 /** Tingkat ujian TKA: 4-6 SD, 7-9 SMP, 10-12 SMA, 10-12 SMK */
 const TINGKAT = [['SD', 4], ['SD', 5], ['SD', 6], ['SMP', 7], ['SMP', 8], ['SMP', 9], ['SMA', 10], ['SMK', 10], ['SMA', 11], ['SMK', 11], ['SMA', 12], ['SMK', 12]];
 const stars = n => '<span class="stars" aria-label="' + n + ' dari 5 bintang">' + [1, 2, 3, 4, 5].map(i => '<i class="' + (i <= n ? 'on' : '') + '">&#9733;</i>').join('') + '</span>';
-/* ---------- SKOR: IRT 200-800 (SMA/SMK kelas 12) atau 0-100 ---------- */
-const IRT = { min: 200, max: 800, acuan: 500, istimewa: 725 };
-const isIrt = x => !!x && x.skala === 'irt';
-const irtVerdict = skor => skor > IRT.istimewa ? ['Istimewa', 'green', 'Skor di atas ' + IRT.istimewa + '. Penguasaan materi Anda sangat kuat.'] : (skor >= IRT.acuan ? ['Di atas acuan', 'blue', 'Sudah di atas titik acuan ' + IRT.acuan + '. Pelajari pembahasan untuk menembus ' + IRT.istimewa + '.'] : ['Di bawah acuan', 'red', 'Masih di bawah titik acuan ' + IRT.acuan + '. Pelajari pembahasan dan coba lagi.']);
-const irtPct = skor => Math.max(0, Math.min(100, (skor - IRT.min) / (IRT.max - IRT.min) * 100));
-function irtBar(skor) {
-  return '<div style="margin-top:16px;text-align:left"><div style="position:relative;height:10px;border-radius:99px;background:linear-gradient(90deg,var(--r-tx) 0%,var(--r-tx) 50%,var(--b-tx) 50%,var(--b-tx) 87.5%,var(--g-tx) 87.5%,var(--g-tx) 100%);opacity:.9">' +
-    '<i style="position:absolute;left:' + irtPct(skor) + '%;top:-5px;width:4px;height:20px;border-radius:2px;background:var(--text);transform:translateX(-2px)"></i></div>' +
-    '<div class="row between xs muted" style="margin-top:6px"><span>200</span><span>acuan 500</span><span>istimewa &gt;725</span><span>800</span></div></div>';
-}
-const skorTxt = h => isIrt(h) ? h.skor + '<span class="xs muted"> / 800</span>' : String(h.skor);
-const irtChip = q => { const kosong = (q.kesulitan === '' || q.kesulitan == null) && (q.dayaBeda === '' || q.dayaBeda == null); return chip(kosong ? 'Belum dikalibrasi' : 'b ' + ((q.kesulitan === '' || q.kesulitan == null) ? 0 : q.kesulitan) + ' | a ' + ((q.dayaBeda === '' || q.dayaBeda == null) ? 1 : q.dayaBeda), kosong ? 'amber' : 'blue'); };
-const IRT_FIELDS = '<div class="fg2" style="margin-top:14px"><div class="field"><label class="lbl" for="qe-b">Tingkat kesulitan (b)</label><input class="inp" id="qe-b" type="number" min="-3" max="3" step="0.01" placeholder="0" inputmode="decimal"><p class="xs muted" style="margin-top:4px">Dari -3 (sangat mudah) sampai +3 (sangat sulit). Kosong = 0.</p></div>' +
-  '<div class="field"><label class="lbl" for="qe-a">Daya pembeda (a)</label><input class="inp" id="qe-a" type="number" min="0.1" max="3" step="0.01" placeholder="1" inputmode="decimal"><p class="xs muted" style="margin-top:4px">0,1 sampai 3 (umumnya 0,5 - 2,5). Kosong = 1.</p></div></div>' +
-  '<p class="xs muted" style="margin-top:10px">Parameter ini dipakai pada ujian <b>kelas 12 SMA/SMK</b> (skor IRT 200-800). Pada ujian jenjang/kelas lain (0-100) yang dipakai adalah bobot.</p>';
 const levelLabel = e => (e.kelas ? 'Kelas ' + e.kelas + ' ' : '') + e.jenjang + (e.program ? ' ' + e.program : '');
 const JENJANG_LABEL = { SD: 'SD (Kelas 1-6)', SMP: 'SMP (Kelas 7-9)', SMA: 'SMA (Kelas 10-12)', SMK: 'SMK (Kelas 10-12)' };
 
@@ -198,16 +183,17 @@ function fmt(text) {
   flushTbl(); flushT();
   return out.join('');
 }
-/** Persamaan display yang lebih lebar dari kotaknya diperkecil agar muat utuh (minimal 62%); jika masih melebihi, tetap bisa digeser. */
+/** Rumus tampilan ($$...$$) yang lebih lebar dari layar (mis. di HP) diperkecil agar muat, tidak terpotong. */
 function fitMath(root) {
-  const run = () => (root || document).querySelectorAll('.katex-display').forEach(d => {
-    const k = d.firstElementChild; if (!k || !d.clientWidth) return;
-    k.style.fontSize = ''; const need = d.scrollWidth, have = d.clientWidth;
-    if (need > have + 1) { const f = Math.max(0.62, (have - 4) / need); k.style.fontSize = (f * 100).toFixed(1) + '%'; }
+  (root || document).querySelectorAll('.katex-display').forEach(d => {
+    const k = d.firstElementChild; if (!k) return;
+    k.style.fontSize = '';
+    const w = d.clientWidth, sw = k.scrollWidth;
+    if (w > 0 && sw > w) k.style.fontSize = Math.max(0.5, Math.floor((w / sw) * 100) / 100) + 'em';
   });
-  run(); if (document.fonts && document.fonts.ready) document.fonts.ready.then(run);
 }
-window.addEventListener('resize', () => fitMath(document));
+let fitMathT = 0;
+window.addEventListener('resize', () => { clearTimeout(fitMathT); fitMathT = setTimeout(() => fitMath(document), 200); });
 /** Render rumus KaTeX di dalam elemen (menunggu pustaka bila belum termuat). */
 function math(root) {
   const el = root || document.body;
@@ -242,7 +228,7 @@ function busy(d) { pending = Math.max(0, pending + d); const b = $('#loadbar'); 
 /* ---------- API (satu pintu, REST ke Google Apps Script) ---------- */
 const CFG = window.CONFIG || {};
 /* aksi baca: digabung dalam satu 'batch' per tik & diulang otomatis bila jaringan putus */
-const READ = { publicData: 1, me: 1, studentDash: 1, adminDash: 1, studentList: 1, attendanceGet: 1, attendanceRecap: 1, billingList: 1, testiList: 1, voucherList: 1, examList: 1, paketList: 1, questionList: 1, bankList: 1, resultsList: 1, paymentsList: 1, codesList: 1, contentList: 1, configGet: 1, adminBootstrap: 1 };
+const READ = { publicData: 1, me: 1, studentDash: 1, adminDash: 1, studentList: 1, attendanceGet: 1, attendanceRecap: 1, billingList: 1, testiList: 1, voucherList: 1, examList: 1, paketList: 1, questionList: 1, bankList: 1, examPreview: 1, resultsList: 1, paymentsList: 1, codesList: 1, contentList: 1, configGet: 1, adminBootstrap: 1 };
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 function gasOk() { return !!CFG.GAS_URL && CFG.GAS_URL.indexOf('ISI_') < 0; }
 
@@ -407,14 +393,11 @@ function navHtml() {
   if (S.route === 'dash' && u && u.role === 'siswa') return '<div class="nav-wrap"><div class="nav glass">' + logoHtml() + '<div class="grow"></div><div class="nav-r nav-user"><span class="avatar sm-av">' + esc(initials(u.nama)) + '</span><div class="nu-info"><div class="row gap-s"><b>' + esc(u.nama) + '</b>' + chip('Siswa', 'blue') + '</div><div class="xs muted">' + esc(u.jenjang) + (u.kelas ? ' Kelas ' + esc(u.kelas) : '') + (u.program ? ' ' + esc(u.program) : '') + ' &bull; @' + esc(u.username) + '</div></div><button class="btn btn-sec s" data-act="pw-modal">' + ico('manage_accounts', 'sm') + '<span class="hide-m">Akun</span></button><button class="btn btn-ghost s" style="color:var(--r-tx)" data-act="logout">' + ico('logout', 'sm') + '<span class="hide-m">Keluar</span></button><button class="icon-btn" data-act="theme" aria-label="Ganti tema">' + ico(isDark() ? 'light_mode' : 'dark_mode') + '</button></div></div></div>';
   const active = S.route === 'exams' ? 'exams' : (S.route === 'home' ? 'home' : '');
   const links = NAV.map(l => '<button data-act="nav" data-to="' + l[0] + '" class="' + (active === l[0] ? 'on' : '') + '">' + l[1] + '</button>').join('');
-  const NAV_ICO = { home: 'home', programs: 'school', exams: 'quiz', notice: 'campaign', contact: 'call' };
-  const mlinks = NAV.map(l => '<button data-act="nav" data-to="' + l[0] + '" class="' + (active === l[0] ? 'on' : '') + '">' + ico(NAV_ICO[l[0]] || 'chevron_right') + '<span>' + l[1] + '</span></button>').join('') +
-    '<div class="mm-sep"></div><button data-act="theme">' + ico(isDark() ? 'light_mode' : 'dark_mode') + '<span>' + (isDark() ? 'Mode terang' : 'Mode gelap') + '</span></button>' +
-    (u ? '<button data-act="goto-dash">' + ico('dashboard') + '<span>' + (u.role === 'admin' ? 'Panel Admin' : 'Dashboard') + '</span></button>' : '<button data-act="goto-login">' + ico('login') + '<span>Masuk</span></button>');
+  const mlinks = NAV.map(l => '<button data-act="nav" data-to="' + l[0] + '">' + l[1] + '</button>').join('');
   const right = '<button class="icon-btn" data-act="theme" aria-label="Ganti tema">' + ico(isDark() ? 'light_mode' : 'dark_mode') + '</button>' +
     (u ? '<button class="btn btn-pri s" data-act="goto-dash">' + ico('dashboard', 'sm') + '<span class="hide-m">' + (u.role === 'admin' ? 'Panel Admin' : 'Dashboard') + '</span></button>'
-      : '<button class="btn btn-pri s" data-act="goto-login">Masuk ' + ico('arrow_forward', 'sm') + '</button>') +
-    '<button class="icon-btn burger" data-act="burger" aria-label="Buka menu" aria-expanded="false">' + ico('menu') + '</button>';
+      : '<button class="btn btn-pri s nav-login" data-act="goto-login">Masuk <span class="hide-xs">' + ico('arrow_forward', 'sm') + '</span></button>') +
+    '<button class="icon-btn burger" data-act="burger" aria-label="Buka menu">' + ico('menu') + '</button>';
   return '<div class="nav-wrap"><div class="nav glass">' + logoHtml() + '<div class="nav-links">' + links + '</div><div class="nav-r">' + right + '</div></div><div class="mmenu glass" id="mmenu">' + mlinks + '</div></div>';
 }
 
@@ -474,13 +457,12 @@ function examCard(e, mode) {
   const soon = examSoon(e);
   let btn;
   if (soon) btn = '<button class="btn btn-sec s" disabled>' + ico('schedule', 'sm') + 'Segera hadir</button>';
-  else if (!num(e.jumlahSoal)) btn = '<button class="btn btn-sec s" disabled aria-disabled="true" tabindex="-1" style="pointer-events:none">' + ico('hourglass_top', 'sm') + 'Coming soon</button>';
   else if (mode === 'siswa') btn = '<button class="btn btn-pri s" data-act="start" data-id="' + esc(e.id) + '">' + ico(e.attempts ? 'replay' : 'play_circle', 'sm') + (e.attempts ? 'Ulangi' : 'Mulai Latihan') + '</button>';
   else if (paid) btn = '<button class="btn btn-sec s" data-act="buy" data-id="' + esc(e.id) + '">' + ico('shopping_bag', 'sm') + 'Beli Akses</button>';
   else btn = '<button class="btn btn-pri s" data-act="start" data-id="' + esc(e.id) + '">' + ico('play_circle', 'sm') + 'Mulai Trial Gratis</button>';
   const price = paid ? '<div><span class="xs muted">Biaya akses</span><b class="tnum" style="display:block;font-size:20px">' + rp(e.harga) + '</b></div>'
     : '<b style="font-size:20px">' + (mode === 'siswa' && e.lastScore != null ? 'Skor ' + e.lastScore : 'Gratis') + '</b>';
-  return '<div class="glass card-h ex-card"><div class="row between wrapf gap-s">' + sChip(e.akses) + chip(levelLabel(e), 'purple') + (isIrt(e) ? chip('Skor IRT 200-800', 'blue') : '') + '</div>' +
+  return '<div class="glass card-h ex-card"><div class="row between wrapf gap-s">' + sChip(e.akses) + chip(levelLabel(e), 'purple') + '</div>' +
     '<h4>' + esc(e.judul) + '</h4><p class="sm muted ex-desc">' + esc(e.deskripsi || 'Simulasi ujian TKA dengan penilaian otomatis.') + '</p>' + (e.tglPosting ? '<div class="xs muted ex-date">' + ico('event', 'sm') + 'Diposting ' + esc(fmtDate(e.tglPosting)) + '</div>' : '') +
     '<div class="meta3"><div><span>Durasi</span><b class="tnum">' + num(e.durasi) + ' mnt</b></div><div><span>Soal</span><b class="tnum">' + num(e.jumlahSoal) + '</b></div><div><span>Tingkat</span><b>' + esc((e.kelas ? e.kelas + ' ' : '') + e.jenjang) + '</b></div></div>' +
     '<div class="row between gap">' + price + btn + '</div></div>';
@@ -925,8 +907,7 @@ function dashTab(d, tab) {
     return '<div class="grid g3">' + (d.exams.length ? d.exams.map(e => examCard(e, 'siswa')).join('') : '<div class="glass pad" style="grid-column:1/-1">' + empty('quiz', 'Belum ada latihan', 'Latihan soal akan tampil setelah admin menerbitkannya.') + '</div>') + '</div>' + historyCard(d, true);
   }
   /* ringkasan */
-  const hs = d.history.length ? d.history.filter(h => h.skala === d.history[0].skala) : [];
-  const avg = hs.length ? Math.round(hs.reduce((s, h) => s + h.skor, 0) / hs.length * 10) / 10 : null;
+  const avg = d.history.length ? Math.round(d.history.reduce((s, h) => s + h.skor, 0) / d.history.length * 10) / 10 : null;
   const feat = d.exams.find(e => !e.attempts) || d.exams[0];
   return '<div class="grid g3">' +
     '<div class="glass stat-card"><div class="row between"><span class="k">Tingkat Kehadiran</span>' + tile('event_available', 'blue') + '</div><div class="v">' + a.rate + '%</div><div class="bar"><i style="width:' + Math.min(100, a.rate) + '%"></i></div><p class="sm muted" style="margin-top:10px">' + a.hadir + ' dari ' + a.total + ' pertemuan hadir &bull; ' + a.izin + ' izin</p></div>' +
@@ -940,7 +921,7 @@ function dashTab(d, tab) {
 function historyCard(d, wide) {
   const rows = d.history.slice(0, wide ? 30 : 4);
   return '<div class="glass pad' + (wide ? ' mt' : '') + '" style="' + (wide ? '' : 'margin-top:24px') + '"><div class="row between wrapf gap" style="margin-bottom:8px"><h3 style="font-size:18px" class="row gap-s">' + ico('history') + 'Riwayat Latihan</h3>' + (d.history.length ? '<button class="btn btn-ghost s" style="color:var(--r-tx)" data-act="hist-del-all">' + ico('delete_sweep', 'sm') + 'Hapus semua</button>' : '') + '</div>' +
-    (rows.length ? rows.map(h => '<div class="notice row between gap"><div><b>' + esc(h.judul) + '</b><div class="xs muted">' + esc(fmtDateTime(h.selesai)) + '</div></div><div class="row gap-s"><b class="tnum" style="color:var(--pri);font-size:18px">' + skorTxt(h) + '</b><button class="btn btn-sec s" data-act="open-result" data-sid="' + esc(h.sid) + '">Pembahasan</button><button class="icon-btn danger" data-act="hist-del" data-sid="' + esc(h.sid) + '" aria-label="Hapus riwayat">' + ico('delete') + '</button></div></div>').join('') : '<p class="sm muted" style="padding:10px 0">Belum ada riwayat. Mulai latihan pertama Anda.</p>') + '</div>';
+    (rows.length ? rows.map(h => '<div class="notice row between gap"><div><b>' + esc(h.judul) + '</b><div class="xs muted">' + esc(fmtDateTime(h.selesai)) + '</div></div><div class="row gap-s"><b class="tnum" style="color:var(--pri);font-size:18px">' + h.skor + '</b><button class="btn btn-sec s" data-act="open-result" data-sid="' + esc(h.sid) + '">Pembahasan</button><button class="icon-btn danger" data-act="hist-del" data-sid="' + esc(h.sid) + '" aria-label="Hapus riwayat">' + ico('delete') + '</button></div></div>').join('') : '<p class="sm muted" style="padding:10px 0">Belum ada riwayat. Mulai latihan pertama Anda.</p>') + '</div>';
 }
 async function delHistory(all, sid) {
   const ok = await confirmBox(all ? 'Hapus <b>semua</b> riwayat latihan Anda? Tindakan ini tidak dapat dibatalkan.' : 'Hapus riwayat latihan ini? Tindakan ini tidak dapat dibatalkan.', all ? 'Hapus semua' : 'Hapus', true, 'Hapus riwayat');
@@ -982,7 +963,7 @@ function bsPick(i, v) {
   const q = C && C.qs[C.cur]; if (!q || q.tipe !== 'bs') return;
   const a = bsAns(q); a[i] = a[i] === v ? '-' : v;
   C.ans[q.id] = a.some(x => x !== '-') ? a.join(',') : '';
-  C.dirty = true; ls.setJ('pf_ans_' + C.sid, C.ans); queueSave();
+  C.dirty = true; if (!C.preview) ls.setJ('pf_ans_' + C.sid, C.ans); queueSave();
   $$('#cbt-main .bs-c[data-i="' + i + '"]').forEach(b => { const on = b.dataset.v === a[i]; b.classList.toggle('on', on); b.setAttribute('aria-checked', on); });
   $('#cbt-map').innerHTML = cbtMap();
 }
@@ -1014,18 +995,46 @@ function pageExam() {
 document.addEventListener('keydown', ev => { if (ev.key === 'Escape') { const m = document.getElementById('cbt-map'); if (m) m.classList.remove('open'); } });
 function renderCbt() {
   setApp('<div class="cbt-top"><div class="row gap-s"><span class="tile" style="width:38px;height:38px;border-radius:12px;background:var(--pri);color:#fff">' + ico('functions') + '</span><div><b style="display:block;line-height:1.2">' + esc(C.exam.judul) + '</b><span class="xs muted">Peserta: ' + esc(C.nama) + '</span></div></div>' +
-    '<div class="row gap-s wrapf"><span class="save-ind" id="sv"><i></i><span>Tersimpan</span></span><span class="timer" id="timer">' + ico('timer') + '<span id="tm">--:--</span></span><button class="btn btn-sec s" data-act="map-open" aria-haspopup="dialog" aria-controls="cbt-map">' + ico('grid_view', 'sm') + 'Daftar Soal</button><button class="btn btn-danger s" data-act="finish">' + ico('flag', 'sm') + 'Selesai</button><button class="icon-btn" data-act="theme" aria-label="Ganti tema">' + ico(isDark() ? 'light_mode' : 'dark_mode') + '</button></div></div>' +
+    '<div class="row gap-s wrapf"><span class="save-ind" id="sv"><i></i><span>Tersimpan</span></span><span class="timer" id="timer">' + ico('timer') + '<span id="tm">--:--</span></span><button class="btn btn-sec s" data-act="map-open" aria-haspopup="dialog" aria-controls="cbt-map">' + ico('grid_view', 'sm') + '<span class="hide-xs">Daftar </span>Soal</button><button class="btn btn-danger s" data-act="finish">' + ico('flag', 'sm') + 'Selesai</button><button class="icon-btn" data-act="theme" aria-label="Ganti tema">' + ico(isDark() ? 'light_mode' : 'dark_mode') + '</button></div></div>' +
     '<div class="cbt-g"><div id="cbt-main"></div><aside class="map-card glass sheet" id="cbt-map" aria-label="Daftar soal"></aside><div class="map-bk" data-act="map-close"></div></div>');
   paintCbt();
   clearInterval(C.timer); clearInterval(C.autoT);
   tick(); C.timer = setInterval(tick, 1000);
   C.autoT = setInterval(() => { if (C && C.dirty) flushSave(); }, 15000);
 }
-function paintCbt() { $('#cbt-main').innerHTML = cbtMain(); $('#cbt-map').innerHTML = cbtMap(); math($('#cbt-main')); }
+function paintCbt() {
+  const m = $('#cbt-main'), q = C.qs[C.cur], old = $('.q-pass', m);
+  /* pindah soal dalam wacana yang sama: posisi gulir wacana dipertahankan agar siswa tidak membaca ulang dari atas */
+  const keep = old && q.wid && q.wid === C.lastWid ? old.scrollTop : 0;
+  m.innerHTML = cbtMain(); $('#cbt-map').innerHTML = cbtMap(); math(m);
+  C.lastWid = q.wid || '';
+  if (keep) { const p = $('.q-pass', m); if (p) p.scrollTop = keep; }
+  passMore(m);
+}
+/** Tanda "gulir untuk membaca selengkapnya" hanya muncul bila wacana lebih panjang dari kotaknya. */
+function passMore(root) {
+  (root || document).querySelectorAll('.q-pass').forEach(p => {
+    const upd = () => p.classList.toggle('has-more', p.scrollHeight - p.clientHeight - p.scrollTop > 24);
+    upd(); setTimeout(upd, 400); if (!p.dataset.mw) { p.dataset.mw = 1; p.addEventListener('scroll', upd, { passive: true }); }
+  });
+}
+/** Nomor soal -> rentang ringkas: [1,2,3,5] -> "1–3 dan 5". */
+function numRanges(ns) {
+  const r = []; let a = null, b = null;
+  ns.forEach(n => { if (a === null) { a = b = n; } else if (n === b + 1) b = n; else { r.push(a === b ? '' + a : a + (b === a + 1 ? ' dan ' : ' s.d. ') + b); a = b = n; } });
+  if (a !== null) r.push(a === b ? '' + a : a + (b === a + 1 ? ' dan ' : ' s.d. ') + b);
+  return r.length > 1 ? r.slice(0, -1).join(', ') + ' dan ' + r[r.length - 1] : (r[0] || '');
+}
+/** Judul kotak wacana: "Wacana untuk soal nomor 1 s.d. 5" bila satu wacana dipakai beberapa soal. */
+function wcHead(list, i) {
+  const q = list && list[i]; if (!q || !q.wid) return '';
+  const ns = []; list.forEach((x, j) => { if (x.wid === q.wid) ns.push(j + 1); });
+  return 'Wacana untuk soal nomor ' + numRanges(ns);
+}
 /** Soal dengan wacana: dua kolom (kiri wacana/gambar/tabel, kanan pertanyaan + pilihan jawaban). Tanpa wacana: satu kolom biasa. */
-function qSplit(wacana, ask, small) {
+function qSplit(wacana, ask, small, head) {
   if (!String(wacana || '').trim()) return ask;
-  return '<div class="q-split' + (small ? ' sm' : '') + '"><div class="q-pass" tabindex="0" aria-label="Wacana soal"><div class="q-passh">' + ico('menu_book', 'sm') + 'Wacana</div><div class="q-text">' + fmt(wacana) + '</div></div><div class="q-ask">' + ask + '</div></div>';
+  return '<div class="q-split' + (small ? ' sm' : '') + '"><div class="q-pass" tabindex="0" aria-label="' + esc(head || 'Wacana soal') + '"><div class="q-passh">' + ico('menu_book', 'sm') + '<span>' + esc(head || 'Wacana') + '</span></div><div class="q-text">' + fmt(wacana) + '</div><div class="q-more" aria-hidden="true">' + ico('expand_more', 'sm') + 'Gulir untuk membaca selengkapnya</div></div><div class="q-ask">' + ask + '</div></div>';
 }
 function cbtMain() {
   const q = C.qs[C.cur], isBs = q.tipe === 'bs', multi = q.tipe === 'ganda', sel = String(C.ans[q.id] || '').split(',').filter(Boolean), last = C.cur === C.qs.length - 1;
@@ -1033,18 +1042,19 @@ function cbtMain() {
   return '<div class="glass q-card" style="--qs:' + FS[C.fs] + '"><div class="row between wrapf gap"><div class="row gap-s wrapf"><span class="chip chip-blue" style="font-size:14px;padding:5px 14px"><b>Soal ' + (C.cur + 1) + '</b> / ' + C.qs.length + '</span>' + chip(isBs ? 'Benar / Salah' : multi ? 'Pilih semua yang benar' : 'Satu jawaban', isBs ? 'amber' : multi ? 'purple' : 'teal') + chip(q.bobot + ' poin', 'gray') + '</div>' +
     '<div class="seg-s" role="group" aria-label="Ukuran huruf"><button data-act="fs" data-d="-1" aria-label="Perkecil huruf">A-</button><button data-act="fs" data-d="1" aria-label="Perbesar huruf">A+</button></div></div>' +
     qSplit(q.wacana, '<div class="q-text">' + fmt(q.teks) + '</div>' + (q.gambar ? '<img class="qimg" src="' + esc(q.gambar) + '" alt="Gambar soal">' : '') +
-    (isBs ? '<p class="sm muted" style="margin-bottom:10px">' + ico('info', 'sm') + ' Tentukan setiap pernyataan Benar atau Salah.</p>' + bsTable(q, bsAns(q), null) : (multi ? '<p class="sm muted" style="margin-bottom:10px">' + ico('info', 'sm') + ' Jawaban benar lebih dari satu. Pilih semuanya.</p>' : '') + '<div role="' + (multi ? 'group' : 'radiogroup') + '">' + opts + '</div>'), false) +
-    '<div class="row between wrapf gap q-actions" style="margin-top:22px"><button class="btn btn-sec" data-act="prev"' + (C.cur === 0 ? ' disabled' : '') + '>' + ico('arrow_back', 'sm') + 'Sebelumnya</button>' +
+    (isBs ? '<p class="sm muted" style="margin-bottom:10px">' + ico('info', 'sm') + ' Tentukan setiap pernyataan Benar atau Salah.</p>' + bsTable(q, bsAns(q), null) : (multi ? '<p class="sm muted" style="margin-bottom:10px">' + ico('info', 'sm') + ' Jawaban benar lebih dari satu. Pilih semuanya.</p>' : '') + '<div role="' + (multi ? 'group' : 'radiogroup') + '">' + opts + '</div>'), false, wcHead(C.qs, C.cur)) +
+    '<div class="row between wrapf gap" style="margin-top:22px"><button class="btn btn-sec" data-act="prev"' + (C.cur === 0 ? ' disabled' : '') + '>' + ico('arrow_back', 'sm') + 'Sebelumnya</button>' +
     '<button class="btn btn-amber" data-act="flag">' + ico('flag', 'sm') + (C.mk[q.id] ? 'Batalkan tanda' : 'Tandai ragu') + '</button>' +
     (last ? '<button class="btn btn-pri" data-act="finish">Selesai ' + ico('flag', 'sm') + '</button>' : '<button class="btn btn-pri" data-act="next">Selanjutnya ' + ico('arrow_forward', 'sm') + '</button>') + '</div></div>';
 }
 function cbtMap() {
   const n = C.qs.length; let a = 0, m = 0;
   C.qs.forEach(q => { if (answered(q)) a++; if (C.mk[q.id]) m++; });
+  const anyWc = C.qs.some(q => String(q.wacana || '').trim());
   return '<div class="row between"><h3 class="row gap-s" style="font-size:18px">' + ico('grid_view') + 'Daftar Soal</h3><div class="row gap-s">' + chip(n + ' soal', 'blue') + '<button class="icon-btn map-x" data-act="map-close" aria-label="Tutup daftar soal">' + ico('close') + '</button></div></div>' +
     '<div class="cnt3"><div><b>' + a + '</b><span>Terjawab</span></div><div><b>' + (n - a) + '</b><span>Belum</span></div><div class="am"><b>' + m + '</b><span>Ragu</span></div></div>' +
-    '<div class="qmap">' + C.qs.map((q, i) => '<button class="' + (answered(q) ? 'ans ' : '') + (C.mk[q.id] ? 'mk ' : '') + (i === C.cur ? 'cur' : '') + '" data-act="goq" data-i="' + i + '" aria-label="Soal ' + (i + 1) + '">' + (i + 1) + '</button>').join('') + '</div>' +
-    '<div class="row gap wrapf xs muted" style="margin-top:14px"><span class="row gap-s"><i class="dot" style="background:var(--pri)"></i>Terjawab</span><span class="row gap-s"><i class="dot" style="background:var(--tint)"></i>Belum</span><span class="row gap-s"><i class="dot" style="background:var(--amber)"></i>Ragu</span></div>' +
+    '<div class="qmap">' + C.qs.map((q, i) => '<button class="' + (answered(q) ? 'ans ' : '') + (C.mk[q.id] ? 'mk ' : '') + (String(q.wacana || '').trim() ? 'wc ' : '') + (i === C.cur ? 'cur' : '') + '" data-act="goq" data-i="' + i + '" aria-label="Soal ' + (i + 1) + (String(q.wacana || '').trim() ? ', ada wacana' : '') + '">' + (i + 1) + '</button>').join('') + '</div>' +
+    '<div class="row gap wrapf xs muted" style="margin-top:14px"><span class="row gap-s"><i class="dot" style="background:var(--pri)"></i>Terjawab</span><span class="row gap-s"><i class="dot" style="background:var(--tint)"></i>Belum</span><span class="row gap-s"><i class="dot" style="background:var(--amber)"></i>Ragu</span>' + (anyWc ? '<span class="row gap-s"><i class="dot wcl"></i>Ada wacana</span>' : '') + '</div>' +
     '<button class="btn btn-danger block" style="margin-top:16px" data-act="finish">' + ico('flag', 'sm') + 'Selesaikan Ujian</button>';
 }
 function goQ(i) {
@@ -1057,22 +1067,22 @@ function pick(k) {
   if (q.tipe === 'ganda') cur = cur.indexOf(k) > -1 ? cur.filter(x => x !== k) : cur.concat(k);
   else cur = (cur.length === 1 && cur[0] === k) ? [] : [k];
   C.ans[q.id] = cur.sort().join(',');
-  C.dirty = true; ls.setJ('pf_ans_' + C.sid, C.ans); queueSave();
+  C.dirty = true; if (!C.preview) ls.setJ('pf_ans_' + C.sid, C.ans); queueSave();
   $$('#cbt-main .opt').forEach(b => { const on = cur.indexOf(b.dataset.k) > -1; b.classList.toggle('on', on); b.setAttribute('aria-checked', on); const c = $('.ck', b); if (c) c.classList.toggle('hide', !on); });
   $('#cbt-map').innerHTML = cbtMap();
 }
 function flagQ() {
   const q = C.qs[C.cur]; C.mk[q.id] = !C.mk[q.id]; if (!C.mk[q.id]) delete C.mk[q.id];
-  ls.setJ('pf_mk_' + C.sid, C.mk); paintCbt();
+  if (!C.preview) ls.setJ('pf_mk_' + C.sid, C.mk); paintCbt();
 }
 function setSave(s) {
   const e = $('#sv'); if (!e) return;
   e.className = 'save-ind' + (s === 'w' ? ' w' : (s === 'e' ? ' e' : ''));
   $('span', e).textContent = { ok: 'Tersimpan', w: 'Menyimpan...', e: 'Tersimpan di perangkat' }[s];
 }
-function queueSave() { setSave('w'); clearTimeout(C.saveT); C.saveT = setTimeout(flushSave, 1200); }
+function queueSave() { if (C.preview) { C.dirty = false; setSave('ok'); return; } setSave('w'); clearTimeout(C.saveT); C.saveT = setTimeout(flushSave, 1200); }
 async function flushSave() {
-  if (!C || !C.dirty || C.finishing) return;
+  if (!C || !C.dirty || C.finishing || C.preview) return;
   clearTimeout(C.saveT); C.dirty = false;
   try { await api('saveProgress', { sid: C.sid, answers: C.ans }, { silent: true, anon: C.anon }); setSave('ok'); }
   catch (e) { if (C) C.dirty = true; setSave('e'); }
@@ -1089,15 +1099,20 @@ async function finishExam(auto) {
   if (!C || C.finishing) return;
   if (!auto) {
     const miss = C.qs.findIndex(q => !fullAnswered(q));
-    if (miss > -1) {
+    if (miss > -1 && C.preview) {
+      /* pratinjau admin: jelaskan perilaku untuk siswa, lalu tetap boleh melihat halaman hasil */
+      const go2 = await confirmBox('Soal nomor <b>' + (miss + 1) + '</b> belum dijawab lengkap. Pada ujian sungguhan, siswa diarahkan ke soal itu dan belum bisa menyelesaikan ujian sebelum semua soal terjawab.<br><br>Lihat halaman hasil pratinjau sekarang?', 'Lihat hasil pratinjau', false, 'Mode pratinjau');
+      if (!go2 || !C) return;
+    } else if (miss > -1) {
       const bsPart = C.qs[miss].tipe === 'bs' && answered(C.qs[miss]);
       goQ(miss); toast('Soal nomor ' + (miss + 1) + (bsPart ? ' belum lengkap (pilih Benar/Salah di setiap pernyataan).' : ' belum dijawab.') + ' Jawab semua soal sebelum menyelesaikan ujian.', 'warn'); return;
     }
     const a = C.qs.filter(answered).length, left = C.qs.length - a;
-    const ok = await confirmBox('Anda menjawab <b>' + a + '</b> dari <b>' + C.qs.length + '</b> soal.' + (left ? ' <b>' + left + '</b> soal masih kosong.' : '') + ' Setelah diselesaikan, jawaban tidak dapat diubah.', 'Selesaikan ujian', false, 'Selesaikan ujian?');
+    const ok = miss > -1 ? true : await confirmBox('Anda menjawab <b>' + a + '</b> dari <b>' + C.qs.length + '</b> soal.' + (left ? ' <b>' + left + '</b> soal masih kosong.' : '') + ' Setelah diselesaikan, jawaban tidak dapat diubah.', 'Selesaikan ujian', false, 'Selesaikan ujian?');
     if (!ok || !C) return;
   }
   C.finishing = true; clearInterval(C.timer); clearInterval(C.autoT); clearTimeout(C.saveT);
+  if (C.preview) { S.result = previewResult(); S.backTo = null; C = null; closeModal(); go('result'); return; }
   try {
     const res = await api('finishExam', { sid: C.sid, answers: C.ans}, { anon: C.anon });
     ls.del('pf_active'); ls.del('pf_ans_' + C.sid); ls.del('pf_mk_' + C.sid);
@@ -1126,15 +1141,14 @@ function durasiPakai(r) {
 }
 function resultHtml(r) {
   const acc = (r.benar + r.salah) ? Math.round(r.benar / (r.benar + r.salah) * 1000) / 10 : 0;
-  const irt = isIrt(r);
-  const verdict = irt ? irtVerdict(r.skor) : r.skor >= 75 ? ['Sangat baik', 'green', 'Pertahankan! Penguasaan materi Anda sudah kuat.'] : (r.skor >= 50 ? ['Cukup baik', 'amber', 'Tinggal sedikit lagi. Pelajari pembahasan soal yang salah.'] : ['Perlu latihan', 'red', 'Jangan menyerah. Pelajari pembahasan dan coba lagi.']);
+  const verdict = r.skor >= 75 ? ['Sangat baik', 'green', 'Pertahankan! Penguasaan materi Anda sudah kuat.'] : (r.skor >= 50 ? ['Cukup baik', 'amber', 'Tinggal sedikit lagi. Pelajari pembahasan soal yang salah.'] : ['Perlu latihan', 'red', 'Jangan menyerah. Pelajari pembahasan dan coba lagi.']);
   const back = S.backTo || (S.user ? (S.user.role === 'admin' ? 'a-dash' : 'dash') : 'home');
   return '<div class="wrap page">' +
     '<div class="row between wrapf gap" style="margin-bottom:18px"><div><div class="xs muted">Hasil Ujian</div><h1 style="font-size:28px;font-weight:800;letter-spacing:-.02em">' + esc(r.judul) + '</h1><div class="row gap-s wrapf" style="margin-top:8px">' + chip(r.nama, 'blue') + chip(fmtDateTime(r.selesai), 'gray') + chip('Waktu ' + durasiPakai(r), 'gray') + '</div></div></div>' +
-    '<div class="glass pad res-top"><div class="tc"><div class="ring" style="background:conic-gradient(var(--pri) ' + ((irt ? irtPct(r.skor) : Math.min(100, r.skor)) * 3.6) + 'deg,var(--tint) 0)"><div><b class="tnum">' + r.skor + '</b><span class="xs muted">' + (irt ? 'skala 200-800' : 'dari 100') + '</span></div></div><div style="margin-top:14px">' + chip(verdict[0], verdict[1]) + '</div><p class="sm muted" style="margin-top:8px">' + verdict[2] + '</p>' + (irt ? irtBar(r.skor) + '<p class="xs muted" style="margin-top:10px">Skor IRT dihitung dari tingkat kesulitan dan daya pembeda tiap soal, bukan sekadar jumlah benar.</p>' : '') + '</div>' +
+    '<div class="glass pad res-top"><div class="tc"><div class="ring" style="background:conic-gradient(var(--pri) ' + (Math.min(100, r.skor) * 3.6) + 'deg,var(--tint) 0)"><div><b class="tnum">' + r.skor + '</b><span class="xs muted">dari 100</span></div></div><div style="margin-top:14px">' + chip(verdict[0], verdict[1]) + '</div><p class="sm muted" style="margin-top:8px">' + verdict[2] + '</p></div>' +
     '<div><h3 style="font-size:18px;margin-bottom:14px">Ringkasan Pengerjaan <span class="muted sm">(' + r.total + ' soal)</span></h3><div class="grid g4" style="gap:12px">' +
     [['Benar', r.benar, 'check_circle', 'green'], ['Salah', r.salah, 'cancel', 'red'], ['Kosong', r.kosong, 'remove_circle', 'purple'], ['Akurasi', acc + '%', 'percent', 'blue']].map(x => '<div class="glass stat-card" style="padding:16px"><div class="row between"><span class="k">' + x[0] + '</span>' + tile(x[2], x[3]) + '</div><div class="v" style="font-size:26px;margin:6px 0 0">' + x[1] + '</div></div>').join('') + '</div>' +
-    '<div class="row gap-s wrapf" style="margin-top:18px">' + (r.review ? '<button class="btn btn-pri" data-act="to-review">' + ico('visibility', 'sm') + 'Lihat Pembahasan</button>' : '') + '<button class="btn btn-sec" data-act="print">' + ico('download', 'sm') + 'Cetak / PDF</button><button class="btn btn-ghost" data-act="res-back" data-to="' + back + '">' + ico('arrow_back', 'sm') + 'Kembali</button></div></div></div>' +
+    '<div class="row gap-s wrapf" style="margin-top:18px">' + (r.review ? '<button class="btn btn-pri" data-act="to-review">' + ico('visibility', 'sm') + 'Lihat Pembahasan</button>' : '') + '<button class="btn btn-sec" data-act="print">' + ico('download', 'sm') + 'Cetak / PDF</button><button class="btn btn-ghost" data-act="res-back" data-to="' + back + '">' + (r.preview ? ico('restart_alt', 'sm') + 'Ulangi pratinjau' : ico('arrow_back', 'sm') + 'Kembali') + '</button></div></div></div>' +
     '<section id="rv" class="mt-l">' + (r.review ? '<div class="glass pad"><div class="row between wrapf gap" style="margin-bottom:6px"><div><h2 style="font-size:22px">Matriks Soal &amp; Pembahasan</h2><p class="sm muted">Klik nomor soal untuk melihat jawaban, kunci, dan pembahasan.</p></div><div class="row gap-s wrapf" id="rv-chips"></div></div><div class="qmap" id="rv-map" style="margin:14px 0"></div><div id="rv-card"></div></div>' : '<div class="glass pad">' + empty('lock', 'Pembahasan tidak ditampilkan', 'Admin menonaktifkan pembahasan untuk ujian ini. Skor Anda tetap tersimpan.') + '</div>') + '</section></div>';
 }
 function rvList() { return S.result.review.map((x, i) => ({ x: x, i: i })).filter(o => S.rv.f === 'all' || (S.rv.f === 'benar' && o.x.benar === true) || (S.rv.f === 'salah' && o.x.benar === false) || (S.rv.f === 'kosong' && o.x.benar === null)); }
@@ -1150,7 +1164,7 @@ async function printResult() {
   const acc = (r.benar + r.salah) ? Math.round(r.benar / (r.benar + r.salah) * 1000) / 10 : 0;
   const box = document.createElement('div'); box.id = 'res-print';
   box.innerHTML = '<h1>Hasil Ujian: ' + esc(r.judul) + '</h1><p class="sm">Peserta: <b>' + esc(r.nama) + '</b> &middot; ' + esc(fmtDateTime(r.selesai)) + ' &middot; Waktu ' + esc(durasiPakai(r)) + '</p>' +
-    '<p style="font-size:18px;margin:10px 0 18px"><b>Skor: ' + r.skor + '</b> / ' + (isIrt(r) ? '800 (IRT, rentang 200-800' + (r.skor > IRT.istimewa ? ', kategori Istimewa' : '') + ')' : '100') + ' &nbsp; Benar ' + r.benar + ' &middot; Salah ' + r.salah + ' &middot; Kosong ' + r.kosong + ' &middot; Akurasi ' + acc + '%</p>' + (qs ? '<h2 style="font-size:18px;margin-bottom:10px">Soal &amp; Pembahasan</h2>' + qs : '') +
+    '<p style="font-size:18px;margin:10px 0 18px"><b>Skor: ' + r.skor + '</b> / 100 &nbsp; Benar ' + r.benar + ' &middot; Salah ' + r.salah + ' &middot; Kosong ' + r.kosong + ' &middot; Akurasi ' + acc + '%</p>' + (qs ? '<h2 style="font-size:18px;margin-bottom:10px">Soal &amp; Pembahasan</h2>' + qs : '') +
     '<div class="inv-sign res-sign"><div class="res-kota">' + esc((r.kota ? r.kota + ', ' : '') + new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })) + '</div><div>Mengetahui,</div><div class="inv-sigbox">' + (r.stempel ? '<img class="inv-stamp" src="' + esc(r.stempel) + '" alt="Stempel">' : '') + (r.ttd ? '<img class="inv-ttd" src="' + esc(r.ttd) + '" alt="Tanda tangan">' : '') + '</div><div class="inv-line"></div><b>' + esc(r.adminNama || (S.user && S.user.role === 'admin' ? S.user.nama : '') || 'Admin') + '</b></div>' +
     '<div class="res-wm" aria-hidden="true">PRIVATE FAMILY</div>';
   document.body.appendChild(box); document.body.classList.add('print-res'); math(box);
@@ -1173,10 +1187,10 @@ function paintReview() {
   const pos = list.findIndex(o => o.i === S.rv.i);
   $('#rv-card').innerHTML = '<div class="glass rv" style="box-shadow:none"><div class="row between wrapf gap"><div class="row gap-s wrapf"><span class="chip chip-blue" style="font-size:14px"><b>Soal ' + (S.rv.i + 1) + '</b></span>' + chip(isBs ? 'Benar / Salah' : x.tipe === 'ganda' ? 'Jawaban ganda' : 'Satu jawaban', 'gray') + '</div>' + st + '</div>' +
     qSplit(x.wacana, '<div class="q-text">' + fmt(x.teks) + '</div>' + (x.gambar ? '<img class="qimg" src="' + esc(x.gambar) + '" alt="Gambar soal">' : '') +
-    (isBs ? bsTable(x, String(x.jawaban || '').split(','), key) + '<p class="xs muted" style="margin-top:6px">Lingkaran hijau = kunci, merah = jawaban Anda yang salah.</p>' : '') + x.opsi.map((o, oi) => { const isKey = key.indexOf(o.k) > -1, isMine = mine.indexOf(o.k) > -1; return '<div class="opt' + (isKey ? ' ok' : (isMine ? ' bad' : '')) + '" style="cursor:default"><span class="l">' + 'ABCDE'[oi] + '</span><span class="t">' + fmt(o.t) + '</span>' + (isKey ? chip('Kunci', 'green') : '') + (isMine ? chip('Jawaban Anda', isKey ? 'green' : 'red') : '') + '</div>'; }).join(''), false) +
+    (isBs ? bsTable(x, String(x.jawaban || '').split(','), key) + '<p class="xs muted" style="margin-top:6px">Lingkaran hijau = kunci, merah = jawaban Anda yang salah.</p>' : '') + x.opsi.map((o, oi) => { const isKey = key.indexOf(o.k) > -1, isMine = mine.indexOf(o.k) > -1; return '<div class="opt' + (isKey ? ' ok' : (isMine ? ' bad' : '')) + '" style="cursor:default"><span class="l">' + 'ABCDE'[oi] + '</span><span class="t">' + fmt(o.t) + '</span>' + (isKey || isMine ? '<span class="opt-tags">' + (isKey ? chip('Kunci', 'green') : '') + (isMine ? chip('Jawaban Anda', isKey ? 'green' : 'red') : '') + '</span>' : '') + '</div>'; }).join(''), false, wcHead(r.review, S.rv.i)) +
     (x.pembahasan ? '<div class="sol"><div class="row gap-s" style="color:var(--teal-d);font-weight:800;margin-bottom:8px">' + ico('lightbulb') + 'Pembahasan</div><div>' + fmt(x.pembahasan) + '</div></div>' : '<p class="sm muted" style="margin-top:12px">Pembahasan belum tersedia untuk soal ini.</p>') +
-    '<div class="row between" style="margin-top:16px"><button class="btn btn-sec s" data-act="rv-nav" data-d="-1"' + (pos <= 0 ? ' disabled' : '') + '>' + ico('arrow_back', 'sm') + 'Sebelumnya</button><button class="btn btn-sec s" data-act="rv-nav" data-d="1"' + (pos >= list.length - 1 ? ' disabled' : '') + '>Selanjutnya ' + ico('arrow_forward', 'sm') + '</button></div></div>';
-  math($('#rv-card'));
+    '<div class="row between gap-s rv-navb" style="margin-top:16px"><button class="btn btn-sec s" data-act="rv-nav" data-d="-1"' + (pos <= 0 ? ' disabled' : '') + '>' + ico('arrow_back', 'sm') + 'Sebelumnya</button><button class="btn btn-sec s" data-act="rv-nav" data-d="1"' + (pos >= list.length - 1 ? ' disabled' : '') + '>Selanjutnya ' + ico('arrow_forward', 'sm') + '</button></div></div>';
+  math($('#rv-card')); passMore($('#rv-card'));
 }
 
 /* =====================================================================
@@ -1199,6 +1213,21 @@ function adminFrame(active, title) {
   const bd = $('#bell-dot'); if (bd) bd.style.display = (S.pending > 0 || S.pendingBill > 0) ? 'block' : 'none';
   $('#side').classList.remove('open'); const sc = $('#scrim'); if (sc) sc.classList.remove('on');
 }
+/** HP: tabel ditampilkan sebagai kartu. Setiap sel diberi label kolomnya (dibaca dari judul tabel) agar tidak ada data yang tersembunyi di luar layar. */
+function tableLabels(root) {
+  (root || document).querySelectorAll('table.tbl').forEach(t => {
+    const hs = [...t.querySelectorAll('thead th')].map(th => th.textContent.trim());
+    if (!hs.length) return;
+    t.classList.add('tbl-m');
+    t.querySelectorAll('tbody tr').forEach(tr => {
+      if (tr.dataset.lb) return; tr.dataset.lb = 1;
+      let c = 0;
+      [...tr.children].forEach(td => { const span = td.colSpan || 1; if (span === 1 && hs[c] && !td.hasAttribute('data-label')) td.setAttribute('data-label', hs[c]); if (!td.textContent.trim() && !td.querySelector('input,button,img,select,a')) td.classList.add('td-empty'); c += span; });
+    });
+  });
+}
+let tblT = 0;
+new MutationObserver(() => { if (tblT) return; tblT = requestAnimationFrame(() => { tblT = 0; tableLabels(document); }); }).observe(document.documentElement, { childList: true, subtree: true });
 function adminBody(html) { const b = $('#adm-body'); if (b) { b.innerHTML = html; math(b); } }
 function setPending(n, nb) {
   S.pending = n; S.pendingBill = nb || 0;
@@ -1466,9 +1495,17 @@ function examsAdminHtml(all) {
     '<select class="inp" id="xf-a" style="width:auto;min-width:200px" aria-label="Filter akses"><option value="">Semua akses</option><option value="trial"' + (XF.akses === 'trial' ? ' selected' : '') + '>Umum (Free Trial)</option><option value="les"' + (XF.akses === 'les' ? ' selected' : '') + '>Siswa login (Siswa Les)</option><option value="berbayar"' + (XF.akses === 'berbayar' ? ' selected' : '') + '>Berbayar</option></select>' +
     '<span class="xs muted">' + d.length + ' dari ' + all.length + ' ujian</span></div>';
   const nsel = SEL.ex.size;
-  return pageHead('Ujian TKA', all.length + ' paket ujian', (nsel ? '<button class="btn btn-danger" data-act="ex-del-sel">' + ico('delete', 'sm') + 'Hapus terpilih (' + nsel + ')</button>' : '') + (all.length ? '<button class="btn btn-sec" style="color:var(--r-tx)" data-act="ex-del-all">' + ico('delete_sweep', 'sm') + 'Hapus semua ujian</button>' : '') + '<button class="btn btn-pri" data-act="ex-edit" data-id="">' + ico('add_circle', 'sm') + 'Buat Ujian</button>') +
-    filterBar + '<div class="glass pad">' + (d.length ? '<div class="tw"><table class="tbl"><thead><tr><th style="width:34px"><input type="checkbox" class="chk" data-act="sel-all" data-g="ex"' + (nsel && nsel === d.length ? ' checked' : '') + ' aria-label="Pilih semua"></th><th>Ujian</th><th>Jenjang</th><th>Durasi</th><th>Soal</th><th>Akses</th><th>Peserta</th><th>Status</th><th></th></tr></thead><tbody>' + d.map(e => '<tr' + (SEL.ex.has(e.id) ? ' class="row-sel"' : '') + '><td>' + chk('ex', e.id, SEL.ex.has(e.id)) + '</td><td style="max-width:300px"><b>' + esc(e.judul) + '</b><div class="xs muted" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(e.deskripsi || '') + '</div></td><td>' + esc(levelLabel(e)) + '</td><td class="tnum">' + e.durasi + ' mnt</td><td class="tnum">' + e.jumlahSoal + '</td><td>' + sChip(e.akses) + (e.akses === 'berbayar' ? '<div class="xs tnum muted" style="margin-top:4px">' + rp(e.harga) + '</div>' : '') + '</td><td class="tnum">' + e.peserta + '</td><td>' + sChip(e.status) + (e.tglTerbit ? '<div class="xs muted" style="margin-top:4px">' + (examSoon(e) ? 'Terjadwal ' : 'Terbit ') + esc(fmtDate(e.tglTerbit)) + '</div>' : '') + '</td>' +
-    '<td><div class="acts"><button class="btn btn-sec s" data-act="goto" data-to="a-q" data-id="' + esc(e.id) + '">' + ico('edit_note', 'sm') + 'Soal</button><button class="icon-btn" data-act="ex-results" data-id="' + esc(e.id) + '" aria-label="Hasil peserta">' + ico('leaderboard') + '</button><button class="icon-btn" data-act="ex-edit" data-id="' + esc(e.id) + '" aria-label="Ubah">' + ico('edit') + '</button><button class="icon-btn danger" data-act="ex-del" data-id="' + esc(e.id) + '" aria-label="Hapus">' + ico('delete') + '</button></div></td></tr>').join('') + '</tbody></table></div>' : (all.length ? empty('filter_alt_off', 'Tidak ada ujian', 'Tidak ada ujian yang cocok dengan filter.') : empty('quiz', 'Belum ada ujian', 'Buat ujian pertama, lalu tambahkan soal.'))) + '</div>' + paketAdminHtml();
+  return pageHead('Ujian TKA', all.length + ' paket ujian. Setiap ujian berisi soal yang diambil dari Bank Soal.', (nsel ? '<button class="btn btn-danger" data-act="ex-del-sel">' + ico('delete', 'sm') + 'Hapus terpilih (' + nsel + ')</button>' : '') + (all.length ? '<button class="btn btn-sec" style="color:var(--r-tx)" data-act="ex-del-all">' + ico('delete_sweep', 'sm') + 'Hapus semua ujian</button>' : '') + '<button class="btn btn-pri" data-act="ex-edit" data-id="">' + ico('add_circle', 'sm') + 'Buat Ujian</button>') +
+    guide('ujian', 'Cara menyiapkan ujian', [
+      'Siapkan soal di menu <b>Bank Soal</b>. Soal yang memakai bacaan yang sama cukup ditautkan ke satu <b>wacana</b> (contoh: Wacana A untuk soal 1 s.d. 5).',
+      'Klik <b>Buat Ujian</b>, lalu isi judul, kelas, durasi, dan jenis akses (Trial gratis, Siswa les, atau Berbayar).',
+      'Klik <b>Atur soal</b> di bawah judul ujian, lalu <b>Ambil dari Bank Soal</b>. Urutan soal bisa diatur dengan tombol panah.',
+      'Klik <b>Pratinjau</b> untuk melihat layar ujian persis seperti siswa, di ukuran laptop, tablet, atau HP. Jawaban di pratinjau tidak disimpan.',
+      'Pastikan status <b>Aktif</b> agar ujian tampil untuk siswa. Tombol <b>Hasil peserta</b> menampilkan skor setiap peserta.'
+    ]) +
+    filterBar + '<div class="glass pad">' + (d.length ? '<div class="tw"><table class="tbl"><thead><tr><th style="width:34px"><input type="checkbox" class="chk" data-act="sel-all" data-g="ex"' + (nsel && nsel === d.length ? ' checked' : '') + ' aria-label="Pilih semua"></th><th>Ujian</th><th>Jenjang</th><th>Durasi</th><th>Soal</th><th>Akses</th><th>Peserta</th><th>Status</th></tr></thead><tbody>' + d.map(e => '<tr class="ex-main' + (SEL.ex.has(e.id) ? ' row-sel' : '') + '"><td>' + chk('ex', e.id, SEL.ex.has(e.id)) + '</td><td style="max-width:300px"><b>' + esc(e.judul) + '</b><div class="xs muted" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(e.deskripsi || '') + '</div></td><td>' + esc(levelLabel(e)) + '</td><td class="tnum">' + e.durasi + ' mnt</td><td class="tnum">' + e.jumlahSoal + '</td><td>' + sChip(e.akses) + (e.akses === 'berbayar' ? '<div class="xs tnum muted" style="margin-top:4px">' + rp(e.harga) + '</div>' : '') + '</td><td class="tnum">' + e.peserta + '</td><td>' + sChip(e.status) + (e.tglTerbit ? '<div class="xs muted" style="margin-top:4px">' + (examSoon(e) ? 'Terjadwal ' : 'Terbit ') + esc(fmtDate(e.tglTerbit)) + '</div>' : '') + '</td></tr>' +
+    '<tr class="ex-act' + (SEL.ex.has(e.id) ? ' row-sel' : '') + '"><td></td><td colspan="7"><div class="ex-acts"><button class="btn btn-sec s" data-act="goto" data-to="a-q" data-id="' + esc(e.id) + '" title="Ambil soal dari Bank Soal dan atur urutannya">' + ico('edit_note', 'sm') + 'Atur soal</button><button class="btn btn-sec s" data-act="ex-preview" data-id="' + esc(e.id) + '" title="Lihat layar ujian seperti yang dilihat siswa">' + ico('visibility', 'sm') + 'Pratinjau</button>' +
+    '<span class="ex-sep" aria-hidden="true"></span><button class="btn btn-ghost xs-b" data-act="ex-results" data-id="' + esc(e.id) + '" title="Skor dan jawaban peserta">' + ico('leaderboard', 'sm') + 'Hasil peserta</button><button class="btn btn-ghost xs-b" data-act="ex-edit" data-id="' + esc(e.id) + '" title="Ubah judul, kelas, durasi, akses, dan harga">' + ico('edit', 'sm') + 'Ubah pengaturan</button><button class="btn btn-ghost xs-b danger-t" data-act="ex-del" data-id="' + esc(e.id) + '" title="Hapus ujian beserta soalnya">' + ico('delete', 'sm') + 'Hapus</button></div></td></tr>').join('') + '</tbody></table></div>' : (all.length ? empty('filter_alt_off', 'Tidak ada ujian', 'Tidak ada ujian yang cocok dengan filter.') : empty('quiz', 'Belum ada ujian', 'Buat ujian pertama, lalu tambahkan soal.'))) + '</div>' + paketAdminHtml();
 }
 function paketAdminHtml() {
   const l = (cache.pklist && cache.pklist.data) || [];
@@ -1501,6 +1538,11 @@ function tingkatOpts(e) {
     '<optgroup label="Semua kelas dalam satu jenjang">' + ['SD', 'SMP', 'SMA', 'SMK'].map(j => opt('|' + j, 'Semua jenjang ' + j)).join('') + '</optgroup>' +
     '<optgroup label="Tanpa batas">' + opt('|Umum', 'Umum (semua jenjang)') + '</optgroup>';
 }
+const AKSES_HINT = {
+  les: 'Hanya siswa les yang login dan kelasnya sesuai yang bisa mengerjakan.',
+  trial: 'Siapa saja bisa mencoba gratis dengan mengisi nama dan nomor WhatsApp.',
+  berbayar: 'Peserta membeli akses, lalu memakai kode redeem yang Anda kirim setelah pembayaran diverifikasi.'
+};
 function examModal(id) {
   const e = id ? cache.xlist.data.find(x => x.id === id) : null;
   const akses = e ? e.akses : 'trial';
@@ -1508,9 +1550,9 @@ function examModal(id) {
     title: e ? 'Ubah ujian' : 'Buat ujian', body: '<input type="hidden" id="ex-id" value="' + esc(id || '') + '"><div class="field"><label class="lbl" for="ex-j">Judul ujian</label><input class="inp" id="ex-j" maxlength="150" value="' + esc(e ? e.judul : '') + '"></div>' +
       '<div class="fg2"><div class="field"><label class="lbl" for="ex-t">Tingkat</label><select class="inp" id="ex-t">' + tingkatOpts(e) + '</select></div><div class="field"><label class="lbl" for="ex-d">Durasi (menit)</label><input class="inp" id="ex-d" type="number" min="1" max="300" value="' + (e ? e.durasi : 60) + '"></div></div>' +
       '<div class="field' + (e && e.jenjang === 'SMA' || (!e) ? '' : ' hide') + '" id="ex-prw"><label class="lbl" for="ex-pr">Program (khusus SMA)</label><select class="inp" id="ex-pr"><option value="">Semua program</option>' + PROGRAM_SMA.map(x => '<option' + (e && e.program === x ? ' selected' : '') + '>' + x + '</option>').join('') + '</select></div>' +
-      '<div class="fg2"><div class="field"><label class="lbl" for="ex-a">Jenis akses</label><select class="inp" id="ex-a" data-bind="ex-akses"><option value="les"' + (akses === 'les' ? ' selected' : '') + '>Siswa les (login)</option><option value="trial"' + (akses === 'trial' ? ' selected' : '') + '>Trial gratis (umum)</option><option value="berbayar"' + (akses === 'berbayar' ? ' selected' : '') + '>Berbayar (kode redeem)</option></select></div><div class="field" id="ex-hw"' + (akses === 'berbayar' ? '' : ' style="display:none"') + '><label class="lbl" for="ex-h">Harga (Rp)</label><input class="inp" id="ex-h" type="number" min="1000" step="1000" value="' + (e ? e.harga || '' : '') + '"></div></div>' +
-      '<div class="fg2"><div class="field"><label class="lbl" for="ex-s">Status</label><select class="inp" id="ex-s"><option value="aktif">Aktif</option><option value="draft"' + (e && e.status === 'draft' ? ' selected' : '') + '>Draft (disembunyikan)</option></select></div><div class="field"><label class="lbl" for="ex-p">Pembahasan setelah ujian</label><select class="inp" id="ex-p"><option value="ya">Tampilkan</option><option value="tidak"' + (e && e.tampilPembahasan === 'tidak' ? ' selected' : '') + '>Sembunyikan</option></select></div></div>' +
-      '<div class="fg2"><div class="field"><label class="lbl" for="ex-as">Acak urutan soal</label><select class="inp" id="ex-as"><option value="tidak">Tidak diacak</option><option value="ya"' + (e && e.acakSoal === 'ya' ? ' selected' : '') + '>Acak untuk tiap peserta</option></select></div><div class="field"><label class="lbl" for="ex-ao">Acak pilihan jawaban</label><select class="inp" id="ex-ao"><option value="tidak">Tidak diacak</option><option value="ya"' + (e && e.acakOpsi === 'ya' ? ' selected' : '') + '>Acak untuk tiap peserta</option></select></div></div>' +
+      '<div class="fg2"><div class="field"><label class="lbl" for="ex-a">Jenis akses</label><select class="inp" id="ex-a" data-bind="ex-akses"><option value="les"' + (akses === 'les' ? ' selected' : '') + '>Siswa les (login)</option><option value="trial"' + (akses === 'trial' ? ' selected' : '') + '>Trial gratis (umum)</option><option value="berbayar"' + (akses === 'berbayar' ? ' selected' : '') + '>Berbayar (kode redeem)</option></select><p class="xs muted" style="margin-top:6px" id="ex-ah">' + AKSES_HINT[akses] + '</p></div><div class="field" id="ex-hw"' + (akses === 'berbayar' ? '' : ' style="display:none"') + '><label class="lbl" for="ex-h">Harga (Rp)</label><input class="inp" id="ex-h" type="number" min="1000" step="1000" value="' + (e ? e.harga || '' : '') + '"></div></div>' +
+      '<div class="fg2"><div class="field"><label class="lbl" for="ex-s">Status</label><select class="inp" id="ex-s"><option value="aktif">Aktif</option><option value="draft"' + (e && e.status === 'draft' ? ' selected' : '') + '>Draft (disembunyikan)</option></select>' + fh('Draft tidak terlihat siswa. Cek dulu lewat tombol Pratinjau.') + '</div><div class="field"><label class="lbl" for="ex-p">Pembahasan setelah ujian</label><select class="inp" id="ex-p"><option value="ya">Tampilkan</option><option value="tidak"' + (e && e.tampilPembahasan === 'tidak' ? ' selected' : '') + '>Sembunyikan</option></select>' + fh('Bila ditampilkan, siswa melihat kunci dan pembahasan setelah selesai.') + '</div></div>' +
+      '<div class="fg2"><div class="field"><label class="lbl" for="ex-as">Acak urutan soal</label><select class="inp" id="ex-as"><option value="tidak">Tidak diacak</option><option value="ya"' + (e && e.acakSoal === 'ya' ? ' selected' : '') + '>Acak untuk tiap peserta</option></select>' + fh('Soal dalam satu wacana tetap berurutan.') + '</div><div class="field"><label class="lbl" for="ex-ao">Acak pilihan jawaban</label><select class="inp" id="ex-ao"><option value="tidak">Tidak diacak</option><option value="ya"' + (e && e.acakOpsi === 'ya' ? ' selected' : '') + '>Acak untuk tiap peserta</option></select>' + fh('Urutan A–E berbeda tiap peserta. Penilaian tetap benar.') + '</div></div>' +
       '<div class="field"><label class="lbl" for="ex-tt">Tanggal terbit (opsional)</label><input class="inp" id="ex-tt" type="date" value="' + esc(e && e.tglTerbit ? e.tglTerbit : '') + '"><p class="xs muted" style="margin-top:6px">Sebelum tanggal ini ujian tampil sebagai "Segera hadir" dan belum bisa dikerjakan. Kosongkan jika ujian langsung tersedia.</p></div>' +
       '<div class="field"><label class="lbl" for="ex-x">Deskripsi singkat</label><textarea class="inp" id="ex-x" rows="2" maxlength="400">' + esc((e && e.deskripsi) || 'Simulasi ujian TKA dengan penilaian otomatis.') + '</textarea></div>',
     foot: '<button class="btn btn-ghost" data-act="modal-close">Batal</button><button class="btn btn-pri" data-act="ex-save">Simpan</button>'
@@ -1527,11 +1569,11 @@ const RS = { id: '', judul: '', data: [], sel: new Set() };
 function resultsBody() {
   const d = RS.data, n = RS.sel.size;
   if (!d.length) return empty('leaderboard', 'Belum ada peserta', 'Hasil akan tampil setelah peserta menyelesaikan ujian.');
-  return '<div class="tw"><table class="tbl"><thead><tr><th style="width:34px"><input type="checkbox" class="chk" data-act="rs-all"' + (n && n === d.length ? ' checked' : '') + ' aria-label="Pilih semua"></th><th>Peserta</th><th>Jenis</th><th>Skor</th><th>Benar</th><th>Salah</th><th>Kosong</th><th>Selesai</th><th></th></tr></thead><tbody>' + d.map(r => '<tr' + (RS.sel.has(r.sid) ? ' class="row-sel"' : '') + '><td><input type="checkbox" class="chk" data-act="rs-sel" data-id="' + esc(r.sid) + '"' + (RS.sel.has(r.sid) ? ' checked' : '') + ' aria-label="Pilih"></td><td><b>' + esc(r.nama) + '</b>' + (r.wa ? '<div class="xs"><a target="_blank" rel="noopener" href="' + esc(waLink(r.wa)) + '">' + ico('chat', 'sm') + ' ' + esc(r.wa) + '</a></div>' : '') + '</td><td>' + chip(r.peserta, r.peserta === 'siswa' ? 'blue' : (r.peserta === 'umum' ? 'amber' : 'gray')) + '</td><td class="tnum"><b style="color:var(--pri)">' + r.skor + '</b>' + (r.kat ? '<div class="xs">' + chip(r.kat, r.kat === 'Istimewa' ? 'green' : (r.kat === 'Di atas acuan' ? 'blue' : 'red')) + '</div>' : '') + '</td><td class="tnum">' + r.benar + '</td><td class="tnum">' + r.salah + '</td><td class="tnum">' + r.kosong + '</td><td class="sm muted">' + esc(fmtDateTime(r.selesai)) + '</td><td><button class="btn btn-sec s" data-act="admin-result" data-sid="' + esc(r.sid) + '">Lihat</button></td></tr>').join('') + '</tbody></table></div>';
+  return '<div class="tw"><table class="tbl"><thead><tr><th style="width:34px"><input type="checkbox" class="chk" data-act="rs-all"' + (n && n === d.length ? ' checked' : '') + ' aria-label="Pilih semua"></th><th>Peserta</th><th>Jenis</th><th>Skor</th><th>Benar</th><th>Salah</th><th>Kosong</th><th>Selesai</th><th></th></tr></thead><tbody>' + d.map(r => '<tr' + (RS.sel.has(r.sid) ? ' class="row-sel"' : '') + '><td><input type="checkbox" class="chk" data-act="rs-sel" data-id="' + esc(r.sid) + '"' + (RS.sel.has(r.sid) ? ' checked' : '') + ' aria-label="Pilih"></td><td><b>' + esc(r.nama) + '</b>' + (r.wa ? '<div class="xs"><a target="_blank" rel="noopener" href="' + esc(waLink(r.wa)) + '">' + ico('chat', 'sm') + ' ' + esc(r.wa) + '</a></div>' : '') + '</td><td>' + chip(r.peserta, r.peserta === 'siswa' ? 'blue' : (r.peserta === 'umum' ? 'amber' : 'gray')) + '</td><td class="tnum"><b style="color:var(--pri)">' + r.skor + '</b></td><td class="tnum">' + r.benar + '</td><td class="tnum">' + r.salah + '</td><td class="tnum">' + r.kosong + '</td><td class="sm muted">' + esc(fmtDateTime(r.selesai)) + '</td><td><button class="btn btn-sec s" data-act="admin-result" data-sid="' + esc(r.sid) + '">Lihat</button></td></tr>').join('') + '</tbody></table></div>';
 }
 function resultsFoot() {
   const n = RS.sel.size;
-  return (n ? '<button class="btn btn-danger" data-act="rs-del-sel">' + ico('delete', 'sm') + 'Hapus terpilih (' + n + ')</button>' : '') + (RS.data.length ? '<button class="btn btn-sec" data-act="rs-rescore">' + ico('calculate', 'sm') + 'Hitung ulang skor</button><button class="btn btn-sec" style="color:var(--r-tx)" data-act="rs-del-all">' + ico('delete_sweep', 'sm') + 'Hapus semua</button>' : '') + '<button class="btn btn-pri" data-act="modal-close">Tutup</button>';
+  return (n ? '<button class="btn btn-danger" data-act="rs-del-sel">' + ico('delete', 'sm') + 'Hapus terpilih (' + n + ')</button>' : '') + (RS.data.length ? '<button class="btn btn-sec" style="color:var(--r-tx)" data-act="rs-del-all">' + ico('delete_sweep', 'sm') + 'Hapus semua</button>' : '') + '<button class="btn btn-pri" data-act="modal-close">Tutup</button>';
 }
 function resultsOpen() { openModal({ wide: true, noFocus: true, title: 'Hasil peserta: ' + RS.judul, body: resultsBody(), foot: resultsFoot() }); }
 function resultsPaint() {
@@ -1552,7 +1594,7 @@ async function resultsAfterDelete(n) {
 }
 
 /* ---------- EDITOR SOAL ---------- */
-const QE = { bank: false, pk: null, exam: null, qs: [], cur: -1, tipe: 'tunggal', keys: [], st: [], dirty: false, focus: 'qe-teks' };
+const QE = { bank: false, pk: null, exam: null, qs: [], cur: -1, tipe: 'tunggal', keys: [], st: [], dirty: false, focus: 'qe-teks', wl: [], wid: '', wed: null, stickyWid: '', autoWc: false, wcFromList: false };
 const BS_MAX = 10;
 function bsParse(q) { try { const a = JSON.parse(q.opsiA); return Array.isArray(a) ? a.map(String) : []; } catch (e) { return []; } }
 function bsRows() {
@@ -1569,15 +1611,18 @@ function aQuestions() {
   swr('ql:' + id, 'questionList', { idUjian: id }, d => {
     if (S.route !== 'a-q') return;
     const first = !QE.exam || QE.exam.id !== d.exam.id;
-    QE.bank = false; QE.exam = d.exam; QE.qs = d.questions;
+    if (QE.dirty && QE.exam && QE.exam.id === d.exam.id) return; /* urutan baru sedang disimpan */
+    QE.bank = false; QE.exam = d.exam; QE.qs = d.questions; QE.wl = d.wacana || [];
     adminBody(examQShell());
   }).catch(loadErr('retry-qe'));
 }
 function examQShell() {
-  const ex = QE.exam, n = QE.qs.length;
+  const ex = QE.exam, n = QE.qs.length, nw = qBlocks(QE.qs).filter(b => b.wid).length;
   return '<div class="row gap-s wrapf" style="margin-bottom:12px"><button class="btn btn-sec s" data-act="goto" data-to="a-exams">' + ico('arrow_back', 'sm') + 'Kembali ke daftar ujian</button>' + chip(ex.judul, 'blue') + '</div>' +
-    pageHead('Soal Ujian', 'Soal paket ujian hanya diambil dari Bank Soal. Untuk membuat atau mengubah soal, buka menu Bank Soal.', '<button class="btn btn-sec" data-act="goto" data-to="a-bq" data-id="">' + ico('add', 'sm') + 'Buat soal di Bank Soal</button><button class="btn btn-pri" data-act="bank-pick">' + ico('inventory_2', 'sm') + 'Ambil dari Bank Soal</button>') +
-    '<div class="glass pad">' + (n ? '<p class="xs muted" style="margin-bottom:6px">' + n + ' soal di paket ini</p>' + QE.qs.map((q, i) => '<div class="row gap" style="align-items:flex-start;padding:12px 4px;border-bottom:1px solid var(--line)"><span class="chip chip-gray tnum" style="min-width:34px;justify-content:center">' + (i + 1) + '</span><div style="flex:1;min-width:0"><div class="sm">' + (q.gambar ? ico('image', 'sm') + ' ' : '') + fmt(bankPlain(q)) + '</div><div class="row gap-s wrapf" style="margin-top:4px">' + chip(TIPE_LB[q.tipe] || q.tipe, 'gray') + (isIrt(ex) ? irtChip(q) : chip(q.bobot + ' poin', 'gray')) + '</div></div><button class="icon-btn" data-act="eq-del" data-id="' + esc(q.id) + '" data-n="' + (i + 1) + '" aria-label="Keluarkan soal ' + (i + 1) + ' dari ujian" title="Keluarkan dari ujian">' + ico('delete') + '</button></div>').join('') : empty('inventory_2', 'Paket ini belum punya soal', 'Klik Ambil dari Bank Soal untuk memilih soal.')) + '</div>';
+    pageHead('Soal Ujian', 'Soal diambil dari Bank Soal. Untuk membuat atau mengubah isi soal, buka menu Bank Soal.', (n ? '<button class="btn btn-sec" data-act="eq-pv" title="Lihat layar ujian seperti siswa">' + ico('visibility', 'sm') + 'Pratinjau ujian</button>' : '') + '<button class="btn btn-sec" data-act="goto" data-to="a-bq" data-id="">' + ico('add', 'sm') + 'Buat soal di Bank Soal</button><button class="btn btn-pri" data-act="bank-pick">' + ico('inventory_2', 'sm') + 'Ambil dari Bank Soal</button>') +
+    '<div class="glass pad">' + (n ? '<div class="row between wrapf gap" style="margin-bottom:10px"><p class="xs muted">' + n + ' soal di ujian ini' + (nw ? ', ' + nw + ' kelompok wacana' : '') + '</p>' + (ex.acakSoal === 'ya' ? chip('Urutan soal diacak per peserta', 'amber') : '') + '</div>' +
+      '<div class="note" style="margin-bottom:12px">' + ico('info', 'sm') + '<span>Nomor di sini adalah nomor yang dilihat siswa. Gunakan tombol panah untuk mengatur urutan. Soal yang memakai wacana yang sama selalu berurutan dan dipindah sebagai satu kelompok.' + (ex.acakSoal === 'ya' ? ' Karena acak soal aktif, kelompok wacana diacak sebagai satu blok sehingga wacana tidak pernah terpecah.' : '') + '</span></div>' +
+      wcMapHtml() + eqListHtml() : empty('inventory_2', 'Ujian ini belum punya soal', 'Klik Ambil dari Bank Soal untuk memilih soal. Soal dengan wacana yang sama otomatis diletakkan berurutan.')) + '</div>';
 }
 async function examQDelete(id, n) {
   if (!(await confirmBox('Keluarkan soal nomor ' + n + ' dari ujian ini? Soal tetap tersimpan di Bank Soal.', 'Keluarkan', true))) return;
@@ -1588,9 +1633,9 @@ async function examQDelete(id, n) {
 }
 function qeShell() {
   return '<div class="row gap-s wrapf" style="margin-bottom:12px"><button class="btn btn-sec s" data-act="goto" data-to="' + (QE.bank ? 'a-bank' : 'a-exams') + '">' + ico('arrow_back', 'sm') + (QE.bank ? 'Kembali ke Bank Soal' : 'Kembali ke daftar ujian') + '</button>' + chip(QE.exam.judul, 'blue') + '</div>' +
-    pageHead(QE.bank ? 'Editor Bank Soal' : 'Editor Soal &amp; Rumus', QE.bank ? 'Soal di bank tersimpan permanen dan bisa diambil ke paket ujian mana pun. Mengubah soal di bank tidak mengubah soal yang sudah ada di paket ujian.' : 'Mendukung rumus LaTeX ($...$), gambar unggahan, dan URL gambar. Soal yang dibuat di sini otomatis juga tersimpan di Bank Soal.', (QE.bank ? '' : '<button class="btn btn-sec" data-act="bank-pick">' + ico('inventory_2', 'sm') + 'Ambil dari Bank Soal</button>') + (QE.cur >= 0 ? '<button class="btn btn-sec" style="color:var(--r-tx)" data-act="qe-del">' + ico('delete', 'sm') + 'Hapus</button>' : '')) +
-    '<div class="edit-g"><div><div class="glass pad" style="margin-bottom:20px"><div class="fg2"><div class="field"><label class="lbl" for="qe-tipe">Tipe soal</label><select class="inp" id="qe-tipe" data-bind="qe-tipe"><option value="tunggal">Pilihan ganda (1 jawaban benar)</option><option value="ganda">Pilihan ganda (lebih dari 1 benar)</option><option value="bs">Pernyataan Benar / Salah (tabel)</option></select></div><div class="field"><label class="lbl" for="qe-bobot">Bobot (poin)</label><input class="inp" id="qe-bobot" type="number" min="1" max="100" step="1" value="1"></div></div>' + IRT_FIELDS + (QE.bank ? '<div class="fg2" style="margin-top:14px"><div class="field"><label class="lbl" for="qe-kat">Kategori / topik (opsional)</label><input class="inp" id="qe-kat" maxlength="60" list="qe-kat-dl" placeholder="Contoh: Pecahan, Geometri"><datalist id="qe-kat-dl">' + bankKats(QE.qs).map(k => '<option value="' + esc(k) + '">').join('') + '</datalist></div><div class="field"><label class="lbl" for="qe-jen">Jenjang</label><select class="inp" id="qe-jen">' + jjOpts('Umum', false) + '</select></div></div>' : '') + '</div>' +
-    '<div class="glass pad" style="margin-bottom:20px"><div class="row between wrapf gap" style="margin-bottom:6px"><h3 class="row gap-s" style="font-size:17px">' + ico('menu_book') + 'Wacana / bacaan (opsional)</h3><div class="row gap-s"><button type="button" class="tbl-btn" data-act="tbl-open" data-target="qe-wacana">' + ico('table_chart', 'sm') + 'Tabel</button><button class="btn btn-sec s" type="button" data-act="upload" data-target="qe-wacana" data-kind="soal" data-mode="append">' + ico('upload', 'sm') + 'Sisipkan gambar</button></div></div><p class="sm muted" style="margin-bottom:10px">Isi bila soal memiliki bacaan, gambar, atau tabel pendukung. Siswa melihat tampilan dua kolom: wacana di kiri, pertanyaan dan pilihan jawaban di kanan. Kosongkan bila soal hanya berupa pertanyaan.</p><textarea class="inp qe-f" id="qe-wacana" rows="6" maxlength="20000" placeholder="Tempel teks bacaan di sini. Boleh memakai LaTeX, URL gambar (satu baris), atau tabel."></textarea></div>' +
+    pageHead(QE.bank ? 'Editor Bank Soal' : 'Editor Soal &amp; Rumus', QE.bank ? 'Soal di bank tersimpan permanen dan bisa diambil ke paket ujian mana pun. Mengubah soal di bank tidak mengubah soal yang sudah ada di paket ujian, kecuali isi wacana bersama yang selalu sama di semua tempat.' : 'Mendukung rumus LaTeX ($...$), gambar unggahan, dan URL gambar. Soal yang dibuat di sini otomatis juga tersimpan di Bank Soal.', (QE.bank ? '' : '<button class="btn btn-sec" data-act="bank-pick">' + ico('inventory_2', 'sm') + 'Ambil dari Bank Soal</button>') + (QE.cur >= 0 ? '<button class="btn btn-sec" style="color:var(--r-tx)" data-act="qe-del">' + ico('delete', 'sm') + 'Hapus</button>' : '')) +
+    '<div class="edit-g"><div><div class="glass pad" style="margin-bottom:20px"><div class="fg2"><div class="field"><label class="lbl" for="qe-tipe">Tipe soal</label><select class="inp" id="qe-tipe" data-bind="qe-tipe"><option value="tunggal">Pilihan ganda (1 jawaban benar)</option><option value="ganda">Pilihan ganda (lebih dari 1 benar)</option><option value="bs">Pernyataan Benar / Salah (tabel)</option></select></div><div class="field"><label class="lbl" for="qe-bobot">Bobot (poin)</label><input class="inp" id="qe-bobot" type="number" min="1" max="100" step="1" value="1"></div></div>' + (QE.bank ? '<div class="fg2" style="margin-top:14px"><div class="field"><label class="lbl" for="qe-kat">Kategori / topik (opsional)</label><input class="inp" id="qe-kat" maxlength="60" list="qe-kat-dl" placeholder="Contoh: Pecahan, Geometri"><datalist id="qe-kat-dl">' + bankKats(QE.qs).map(k => '<option value="' + esc(k) + '">').join('') + '</datalist></div><div class="field"><label class="lbl" for="qe-jen">Jenjang</label><select class="inp" id="qe-jen">' + jjOpts('Umum', false) + '</select></div></div>' : '') + '</div>' +
+    '<div class="glass pad" id="qe-wcbox" style="margin-bottom:20px"></div>' +
     '<div class="glass pad" style="margin-bottom:20px"><h3 class="row gap-s" style="font-size:17px;margin-bottom:12px">' + ico('functions') + 'Teks soal &amp; rumus</h3><div class="tb" id="qe-tb">' + TEX.map(t => '<button type="button" data-act="tex" data-s="' + esc(t[1]) + '" title="' + esc(t[1]) + '">' + esc(t[0]) + '</button>').join('') + '<button type="button" class="tbl-btn" data-act="tbl-open" data-target="qe-teks">' + ico('table_chart', 'sm') + 'Tabel</button></div>' +
     '<textarea class="inp qe-f" id="qe-teks" rows="5" placeholder="Contoh: Hasil dari $\\frac{3}{4} + \\frac{1}{2}$ adalah ..."></textarea><p class="xs muted nomath" style="margin:6px 0 14px">Gunakan <code>$...$</code> untuk rumus sebaris dan <code>$$...$$</code> untuk rumus baris sendiri (boleh beberapa baris). Baris berisi URL gambar tampil sebagai gambar. Tabel: tulis baris berawalan <code>|</code> atau klik tombol Tabel.</p>' +
     '<label class="lbl" for="qe-gambar">Gambar ilustrasi (opsional)</label><div class="row gap-s"><input class="inp grow" id="qe-gambar" placeholder="https://... (URL gambar) atau unggah" maxlength="500"><button class="btn btn-sec" type="button" data-act="upload" data-target="qe-gambar" data-kind="soal" data-mode="set">' + ico('upload', 'sm') + 'Unggah</button></div></div>' +
@@ -1598,20 +1643,23 @@ function qeShell() {
     '<div class="glass pad" id="qe-optbox" style="margin-bottom:20px"><div class="row between wrapf gap" style="margin-bottom:6px"><h3 class="row gap-s" style="font-size:17px">' + ico('checklist') + 'Pilihan jawaban &amp; kunci</h3><span class="xs muted" id="qe-keyhint"></span></div><p class="sm muted" style="margin-bottom:12px">Opsi A dan B wajib. Opsi C-E opsional. Klik huruf untuk memilih kunci. Opsi boleh berupa rumus, gambar, atau tabel.</p><div id="qe-opts">' + ['A', 'B', 'C', 'D', 'E'].map(k => '<div class="opt-row" id="qr-' + k + '"><button type="button" class="ltr" data-act="qe-key" data-k="' + k + '" aria-label="Jadikan kunci ' + k + '" title="Klik untuk menjadikan kunci">' + k + '</button><textarea class="inp qe-f grow" rows="1" id="qe-o' + k + '" placeholder="Opsi ' + k + (k === 'E' ? ' (opsional)' : '') + ' - boleh rumus atau tabel" maxlength="3000"></textarea><button type="button" class="icon-btn" data-act="tbl-open" data-target="qe-o' + k + '" aria-label="Sisipkan tabel pada opsi ' + k + '" title="Sisipkan tabel">' + ico('table_chart') + '</button><button type="button" class="icon-btn" data-act="upload" data-target="qe-o' + k + '" data-kind="soal" data-mode="append" aria-label="Unggah gambar opsi ' + k + '" title="Sisipkan gambar">' + ico('image') + '</button></div>').join('') + '</div></div>' +
     '<div class="glass pad"><h3 class="row gap-s" style="font-size:17px;margin-bottom:10px">' + ico('lightbulb') + 'Pembahasan (tampil setelah ujian)</h3><textarea class="inp qe-f" id="qe-pemb" rows="4" maxlength="3000" placeholder="Uraikan langkah penyelesaian. Boleh memakai LaTeX."></textarea></div>' +
     '<div class="qe-savebar"><span class="sm muted" id="qe-savehint">' + (QE.cur >= 0 ? 'Mengedit soal nomor ' + (QE.cur + 1) : 'Soal baru') + '</span><div class="row gap-s"><button class="btn btn-sec" data-act="qe-save-new">' + ico('library_add', 'sm') + 'Simpan &amp; soal baru</button><button class="btn btn-pri" data-act="qe-save">' + ico('save', 'sm') + 'Simpan soal</button></div></div></div>' +
-    '<div style="position:sticky;top:84px"><div class="glass pad" style="margin-bottom:20px"><div class="row between" style="margin-bottom:10px"><h3 style="font-size:17px" class="row gap-s">' + ico('visibility') + 'Pratinjau tampilan siswa</h3>' + chip('CBT', 'gray') + '</div><div id="qe-pv"></div></div>' +
+    '<div style="position:sticky;top:84px"><div class="glass pad" style="margin-bottom:20px"><div class="row between gap-s" style="margin-bottom:10px"><h3 style="font-size:17px" class="row gap-s">' + ico('visibility') + 'Pratinjau tampilan siswa</h3><button class="btn btn-sec s" data-act="qe-pv-full" title="Buka layar ujian sungguhan (laptop, tablet, HP) untuk soal ini">' + ico('fullscreen', 'sm') + 'Layar penuh</button></div><div id="qe-pv"></div></div>' +
     '<div class="glass pad"><div class="row between" style="margin-bottom:10px"><h3 style="font-size:17px" class="row gap-s">' + ico('grid_view') + 'Navigasi soal</h3><span class="xs muted">' + QE.qs.length + ' soal</span></div><div class="qmap" id="qe-map"></div><button class="btn btn-sec block" style="margin-top:14px" data-act="qe-new">' + ico('add', 'sm') + 'Tambah soal ke-' + (QE.qs.length + 1) + '</button></div></div></div>';
 }
 function qCur() { return QE.cur >= 0 ? QE.qs[QE.cur] : null; }
 function loadQForm() {
-  const q = qCur() || { tipe: 'tunggal', wacana: '', teks: '', gambar: '', kunci: '', bobot: 1, kesulitan: '', dayaBeda: '', pembahasan: '', opsiA: '', opsiB: '', opsiC: '', opsiD: '', opsiE: '' };
+  const q = qCur() || { tipe: 'tunggal', wacana: '', teks: '', gambar: '', kunci: '', bobot: 1, pembahasan: '', opsiA: '', opsiB: '', opsiC: '', opsiD: '', opsiE: '' };
   QE.tipe = q.tipe === 'bs' ? 'bs' : (q.tipe === 'ganda' ? 'ganda' : 'tunggal');
   QE.keys = QE.tipe === 'bs' ? [] : String(q.kunci || '').split(',').filter(Boolean);
   if (QE.tipe === 'bs') { const ps = bsParse(q), ks = String(q.kunci || '').split(','); QE.st = ps.map((t, i) => ({ t: t, k: ks[i] === 'B' || ks[i] === 'S' ? ks[i] : '' })); } else QE.st = [];
   if (!QE.st.length) QE.st = [{ t: '', k: '' }, { t: '', k: '' }, { t: '', k: '' }];
-  $('#qe-tipe').value = QE.tipe; $('#qe-bobot').value = q.bobot || 1; $('#qe-b').value = (q.kesulitan === '' || q.kesulitan == null) ? '' : q.kesulitan; $('#qe-a').value = (q.dayaBeda === '' || q.dayaBeda == null) ? '' : q.dayaBeda; $('#qe-wacana').value = q.wacana || ''; $('#qe-teks').value = q.teks || ''; $('#qe-gambar').value = q.gambar || ''; $('#qe-pemb').value = q.pembahasan || '';
+  QE.wed = null; QE.autoWc = false;
+  if (qCur()) QE.wid = q.idWacana || ''; else { QE.wid = wcFind(QE.wl, QE.stickyWid) ? QE.stickyWid : ''; QE.autoWc = !!QE.wid && !QE.wcFromList; }
+  QE.wcFromList = false;
+  $('#qe-tipe').value = QE.tipe; $('#qe-bobot').value = q.bobot || 1; $('#qe-teks').value = q.teks || ''; $('#qe-gambar').value = q.gambar || ''; $('#qe-pemb').value = q.pembahasan || '';
   ['A', 'B', 'C', 'D', 'E'].forEach(k => { $('#qe-o' + k).value = q['opsi' + k] || ''; });
   if (QE.bank) { const kt = $('#qe-kat'), jn = $('#qe-jen'); if (kt) kt.value = q.kategori || ''; if (jn) jn.value = q.jenjang || 'Umum'; }
-  QE.dirty = false; paintQE();
+  QE.dirty = false; paintWc(); paintQE();
 }
 function readQForm() {
   const r = readQForm0(); if (QE.bank) { r.kategori = val('qe-kat').trim(); r.jenjang = val('qe-jen') === 'Umum' ? '' : val('qe-jen'); } return r;
@@ -1619,14 +1667,14 @@ function readQForm() {
 function readQForm0() {
   const o = {};
   ['A', 'B', 'C', 'D', 'E'].forEach(k => { o['opsi' + k] = val('qe-o' + k); });
-  if (QE.tipe === 'bs') return { tipe: 'bs', wacana: val('qe-wacana'), teks: val('qe-teks'), gambar: val('qe-gambar').trim(), pernyataan: JSON.stringify(QE.st.map(s => s.t.trim())), kunci: QE.st.map(s => s.k || '-').join(','), bobot: num(val('qe-bobot')) || 1, kesulitan: val('qe-b').trim(), dayaBeda: val('qe-a').trim(), pembahasan: val('qe-pemb'), opsiA: '', opsiB: '', opsiC: '', opsiD: '', opsiE: '' };
-  return Object.assign({ tipe: QE.tipe, wacana: val('qe-wacana'), teks: val('qe-teks'), gambar: val('qe-gambar').trim(), kunci: QE.keys.slice().sort().join(','), bobot: num(val('qe-bobot')) || 1, kesulitan: val('qe-b').trim(), dayaBeda: val('qe-a').trim(), pembahasan: val('qe-pemb') }, o);
+  if (QE.tipe === 'bs') return { tipe: 'bs', idWacana: QE.wid || '', wacana: '', teks: val('qe-teks'), gambar: val('qe-gambar').trim(), pernyataan: JSON.stringify(QE.st.map(s => s.t.trim())), kunci: QE.st.map(s => s.k || '-').join(','), bobot: num(val('qe-bobot')) || 1, pembahasan: val('qe-pemb'), opsiA: '', opsiB: '', opsiC: '', opsiD: '', opsiE: '' };
+  return Object.assign({ tipe: QE.tipe, idWacana: QE.wid || '', wacana: '', teks: val('qe-teks'), gambar: val('qe-gambar').trim(), kunci: QE.keys.slice().sort().join(','), bobot: num(val('qe-bobot')) || 1, pembahasan: val('qe-pemb') }, o);
 }
 function paintQE() {
   const bs = QE.tipe === 'bs'; const bb = $('#qe-bsbox'), ob = $('#qe-optbox'); if (bb) bb.classList.toggle('hide', !bs); if (ob) ob.classList.toggle('hide', bs); if (bs) bsRows();
   ['A', 'B', 'C', 'D', 'E'].forEach(k => { const r = $('#qr-' + k); if (r) r.classList.toggle('key', QE.keys.indexOf(k) > -1); });
   const h = $('#qe-keyhint'); if (h && !bs) h.textContent = QE.tipe === 'ganda' ? 'Pilih 2 atau lebih kunci' : 'Pilih tepat 1 kunci';
-  const m = $('#qe-map'); if (m) m.innerHTML = QE.qs.map((q, i) => '<button class="' + (i === QE.cur ? 'cur ans' : '') + '" data-act="qe-go" data-i="' + i + '">' + (i + 1) + '</button>').join('') + (QE.cur < 0 ? '<button class="cur ans">+</button>' : '');
+  const m = $('#qe-map'); if (m) m.innerHTML = QE.qs.map((q, i) => { const w = q.idWacana ? wcFind(QE.wl, q.idWacana) : null; return '<button class="' + (i === QE.cur ? 'cur ans ' : '') + (w ? 'wc' : '') + '" data-act="qe-go" data-i="' + i + '"' + (w ? ' title="Soal ' + (i + 1) + ' · ' + esc(w.judul) + '"' : '') + '>' + (i + 1) + '</button>'; }).join('') + (QE.cur < 0 ? '<button class="cur ans">+</button>' : '');
   const sh = $('#qe-savehint'); if (sh) sh.textContent = QE.cur >= 0 ? 'Mengedit soal nomor ' + (QE.cur + 1) : 'Soal baru (belum disimpan)';
   paintPreview();
 }
@@ -1635,16 +1683,17 @@ const paintPreview = debounce(function () {
   const f = readQForm();
   const bsPv = f.tipe === 'bs' ? '<div class="bs-wrap"><table class="bs-tbl"><thead><tr><th>Pernyataan</th><th>Benar</th><th>Salah</th></tr></thead><tbody>' + QE.st.map(s => '<tr><td>' + (fmt(s.t) || '<span class="muted">...</span>') + '</td><td><span class="bs-c' + (s.k === 'B' ? ' key' : '') + '"></span></td><td><span class="bs-c' + (s.k === 'S' ? ' key' : '') + '"></span></td></tr>').join('') + '</tbody></table></div>' : '';
   const opts = f.tipe === 'bs' ? bsPv : ['A', 'B', 'C', 'D', 'E'].filter(k => f['opsi' + k].trim()).map(k => '<div class="opt' + (QE.keys.indexOf(k) > -1 ? ' ok' : '') + '" style="cursor:default;padding:10px 12px"><span class="l" style="width:30px;height:30px">' + k + '</span><span class="t">' + fmt(f['opsi' + k]) + '</span>' + (QE.keys.indexOf(k) > -1 ? chip('Kunci', 'green') : '') + '</div>').join('');
-  pv.innerHTML = '<div class="row gap-s wrapf" style="margin-bottom:8px">' + chip('Soal ' + (QE.cur < 0 ? QE.qs.length + 1 : QE.cur + 1), 'blue') + chip(f.tipe === 'bs' ? 'Benar / Salah' : f.tipe === 'ganda' ? 'Jawaban ganda' : 'Satu jawaban', 'gray') + chip(f.bobot + ' poin', 'gray') + '</div>' + qSplit(f.wacana, '<div class="q-text" style="font-size:15px;margin:8px 0">' + (fmt(f.teks) || '<span class="muted">Teks soal akan tampil di sini.</span>') + '</div>' + (f.gambar ? '<img class="qimg" src="' + esc(imgSrc(f.gambar)) + '" alt="Gambar soal" onerror="this.style.display=\'none\'">' : '') + (opts || '<p class="sm muted">Opsi jawaban akan tampil di sini.</p>'), true) +
+  const wtx = wcText(), wn = QE.wed ? null : wcFind(QE.wl, QE.wid);
+  pv.innerHTML = '<div class="row gap-s wrapf" style="margin-bottom:8px">' + chip('Soal ' + (QE.cur < 0 ? QE.qs.length + 1 : QE.cur + 1), 'blue') + chip(f.tipe === 'bs' ? 'Benar / Salah' : f.tipe === 'ganda' ? 'Jawaban ganda' : 'Satu jawaban', 'gray') + chip(f.bobot + ' poin', 'gray') + '</div>' + qSplit(wtx, '<div class="q-text" style="font-size:15px;margin:8px 0">' + (fmt(f.teks) || '<span class="muted">Teks soal akan tampil di sini.</span>') + '</div>' + (f.gambar ? '<img class="qimg" src="' + esc(imgSrc(f.gambar)) + '" alt="Gambar soal" onerror="this.style.display=\'none\'">' : '') + (opts || '<p class="sm muted">Opsi jawaban akan tampil di sini.</p>'), true, wn ? wn.judul : 'Wacana') +
     (f.pembahasan.trim() ? '<div class="sol" style="margin-top:12px"><b class="sm">Pembahasan</b><div class="sm">' + fmt(f.pembahasan) + '</div></div>' : '');
-  math(pv);
+  math(pv); passMore(pv);
 }, 220);
 async function goQE(i) {
   if (QE.dirty && !(await confirmBox('Perubahan pada soal ini belum disimpan. Tinggalkan tanpa menyimpan?', 'Tinggalkan', true, 'Perubahan belum disimpan'))) return;
   QE.cur = i; loadQForm();
 }
 async function saveQuestion(again) {
-  const f = readQForm(), cur = qCur();
+  let f = readQForm(); const cur = qCur();
   if (!f.teks.trim() && !f.gambar) { mark('qe-teks', true); toast('Isi teks soal atau gambar.', 'error'); return; }
   if (QE.tipe === 'bs') {
     if (QE.st.length < 2) { toast('Minimal 2 pernyataan.', 'error'); return; }
@@ -1656,17 +1705,19 @@ async function saveQuestion(again) {
   if (QE.tipe === 'tunggal' && QE.keys.length !== 1) { toast('Tipe satu jawaban harus tepat 1 kunci.', 'error'); return; }
   if (QE.tipe === 'ganda' && QE.keys.length < 2) { toast('Tipe jawaban ganda memerlukan minimal 2 kunci.', 'error'); return; }
   }
+  if (QE.wed) { await wcSaveInline(true); f = readQForm(); }
   const d = await api(QE.bank ? 'bankSave' : 'questionSave', await flushImages(Object.assign({ id: cur ? cur.id : undefined }, QE.bank ? {} : { idUjian: QE.exam.id }, f)));
   const qk = QE.bank ? 'bk' : 'ql:' + QE.exam.id;
   bust(qk); if (QE.bank) bust('ql:'); else { bust('xlist'); bust('bk'); } bust('pub'); QE.dirty = false;
   const before = QE.qs.length;
   const fresh = await api(QE.bank ? 'bankList' : 'questionList', QE.bank ? {} : { idUjian: QE.exam.id }); cache[qk] = { data: fresh };
-  QE.qs = fresh.questions; QE.cur = Math.max(0, fresh.questions.findIndex(q => q.id === d.id));
+  QE.qs = fresh.questions; if (fresh.wacana) QE.wl = fresh.wacana; QE.cur = Math.max(0, fresh.questions.findIndex(q => q.id === d.id));
   if (again === true) {
-    QE.cur = -1; adminBody(qeShell()); loadQForm();
+    QE.stickyWid = f.idWacana || ''; QE.cur = -1; adminBody(qeShell()); loadQForm();
     if (QE.bank) { const kt = $('#qe-kat'), jn = $('#qe-jen'); if (kt) kt.value = f.kategori || ''; if (jn) jn.value = f.jenjang || 'Umum'; }
     const tx = $('#qe-teks'); if (tx) tx.focus();
-    toast('Soal tersimpan. Silakan isi soal baru.', 'success'); return;
+    const sw = wcFind(QE.wl, QE.stickyWid);
+    toast('Soal tersimpan. Silakan isi soal baru' + (sw ? ' (masih memakai ' + sw.judul + ')' : '') + '.', 'success'); return;
   }
   adminBody(qeShell()); loadQForm(); toast(cur ? 'Soal diperbarui.' : 'Soal ke-' + (before + 1) + ' ditambahkan.', 'success');
 }
@@ -1677,7 +1728,7 @@ async function deleteQuestion() {
   const qk = QE.bank ? 'bk' : 'ql:' + QE.exam.id;
   bust(qk); if (QE.bank) bust('ql:'); else { bust('xlist'); bust('bk'); } bust('pub');
   const fresh = await api(QE.bank ? 'bankList' : 'questionList', QE.bank ? {} : { idUjian: QE.exam.id }); cache[qk] = { data: fresh };
-  QE.qs = fresh.questions; QE.cur = fresh.questions.length ? Math.min(QE.cur, fresh.questions.length - 1) : -1;
+  QE.qs = fresh.questions; if (fresh.wacana) QE.wl = fresh.wacana; QE.cur = fresh.questions.length ? Math.min(QE.cur, fresh.questions.length - 1) : -1;
   adminBody(qeShell()); loadQForm(); toast('Soal dihapus.', 'success');
 }
 
@@ -1880,20 +1931,11 @@ function aHome() {
   Promise.all([swr('ctlist', 'contentList', {}, draw), swr('cfg', 'configGet', {}, draw), swr('tlist', 'testiList', {}, draw)]).catch(loadErr('retry-home-a'));
   function draw() { if (S.route === 'a-home' && cache.ctlist && cache.cfg && cache.tlist) adminBody(homeAdminHtml()); }
 }
-function notifCardHtml(c) {
-  const sel = (id, l, v) => '<div class="field"><label class="lbl" for="' + id + '">' + l + '</label><select class="inp" id="' + id + '"><option value="ya"' + (v !== 'tidak' ? ' selected' : '') + '>Aktif</option><option value="tidak"' + (v === 'tidak' ? ' selected' : '') + '>Mati</option></select></div>';
-  return '<div class="glass pad" style="margin-bottom:24px"><h3 class="row gap-s" style="font-size:18px;margin-bottom:4px">' + ico('notifications') + 'Notifikasi WhatsApp (Fonnte) ' + (c.NOTIF_TOKEN_ADA === 'ya' ? chip('Token tersimpan', 'green') : chip('Token belum diisi', 'amber')) + '</h3>' +
-    '<p class="sm muted" style="margin-bottom:12px">Pesan otomatis dikirim saat ada pembelian paket, pembayaran tagihan, dan hasil verifikasi. Pesan untuk admin dikirim ke nomor WhatsApp admin di atas.</p>' +
-    '<div class="field"><label class="lbl" for="nt-token">Token Fonnte</label><div class="row gap-s"><input class="inp grow" id="nt-token" type="password" autocomplete="off" placeholder="' + (c.NOTIF_TOKEN_ADA === 'ya' ? 'Tersimpan (isi untuk mengganti)' : 'Tempel token dari fonnte.com') + '" maxlength="200"><button class="btn btn-sec" data-act="nt-token">Simpan token</button></div><p class="xs muted" style="margin-top:6px">Token disimpan aman di server dan tidak pernah ditampilkan kembali.</p></div>' +
-    '<div class="fg2">' + sel('nt-on', 'Semua notifikasi WA', c.NOTIF_WA_AKTIF) + sel('nt-adm', 'Pesan ke admin', c.NOTIF_WA_ADMIN) + '</div>' + sel('nt-usr', 'Pesan ke pembeli / siswa-wali', c.NOTIF_WA_PENGGUNA) +
-    '<div class="row gap-s wrapf"><button class="btn btn-pri" data-act="nt-save">Simpan pengaturan</button><button class="btn btn-sec" data-act="nt-test">' + ico('send', 'sm') + 'Kirim pesan uji ke admin</button></div></div>';
-}
 function homeAdminHtml() {
   const c = cache.cfg.data, items = cache.ctlist.data;
   const f = (k, l, t) => '<div class="field"><label class="lbl" for="cf-' + k + '">' + l + '</label>' + (t === 'ta' ? '<div class="fmt-bar"><button type="button" class="btn btn-sec s" data-act="fmt" data-t="cf-' + k + '" data-m="**" title="Cetak tebal"><b>B</b></button><button type="button" class="btn btn-sec s" data-act="fmt" data-t="cf-' + k + '" data-m="*" title="Cetak miring"><i>I</i></button><span class="xs muted">Blok teks lalu klik B (tebal) atau I (miring).</span></div>' : '') + (t === 'ta' ? '<textarea class="inp" id="cf-' + k + '" rows="2" maxlength="500">' + esc(c[k] || '') + '</textarea>' : '<input class="inp" id="cf-' + k + '" maxlength="500" value="' + esc(c[k] || '') + '">') + '</div>';
   return pageHead('Pengaturan Beranda', 'Atur identitas, kontak, konten, dan poster yang tampil di halaman depan.', '') +
     '<div class="glass pad" style="margin-bottom:24px"><h3 class="row gap-s" style="font-size:18px;margin-bottom:14px">' + ico('badge') + 'Identitas &amp; Kontak</h3><div class="fg2">' + f('APP_NAME', 'Nama aplikasi') + f('WA_ADMIN', 'WhatsApp admin (format 62...)') + '</div>' + f('TAGLINE', 'Deskripsi singkat (footer)', 'ta') + '<div class="fg2">' + f('EMAIL', 'Email kontak') + f('JAM_LAYANAN', 'Jam layanan') + '</div>' + f('ALAMAT', 'Alamat les (tampil di kartu pembayaran dan peta)') + f('MAP_URL', 'Peta lokasi (Google Maps)') + '<p class="xs muted" style="margin:-8px 0 14px">Cara termudah: buka Google Maps, cari lokasi les, klik Bagikan, tab <b>Sematkan peta</b>, salin HTML-nya, lalu tempel di sini. Boleh juga menempel link Google Maps atau koordinat (contoh: -6.2088,106.8456). Jika dikosongkan, peta dicari dari alamat di atas. Peta tampil di bagian Kontak beranda.</p>' + f('BANK_INFO', 'Petunjuk pembayaran (rekening)', 'ta') + '<div style="text-align:right"><button class="btn btn-pri" data-act="cfg-save">' + ico('save', 'sm') + 'Simpan identitas</button></div></div>' +
-    notifCardHtml(c) +
     '<div class="glass pad" style="margin-bottom:24px"><h3 class="row gap-s" style="font-size:18px;margin-bottom:4px">' + ico('rate_review') + 'Testimoni Siswa <span class="chip chip-gray">' + cache.tlist.data.length + '</span>' + (cache.tlist.data.some(t => t.status === 'menunggu') ? chip(cache.tlist.data.filter(t => t.status === 'menunggu').length + ' menunggu', 'amber') : '') + '</h3><p class="sm muted" style="margin-bottom:12px">Siswa menulis testimoni dari dashboard mereka. Testimoni baru atau yang diubah <b>menunggu persetujuan Anda</b> dan baru tampil di beranda setelah disetujui.</p>' +
     (cache.tlist.data.length ? cache.tlist.data.slice().sort((x, y) => (y.status === 'menunggu') - (x.status === 'menunggu')).map(t => '<div class="notice row between gap wrapf"><div style="min-width:0;flex:1 1 240px"><div class="row gap-s wrapf"><b>' + esc(t.nama) + '</b>' + chip(t.kelas, 'blue') + (t.bintang ? stars(t.bintang) : '') + (t.status === 'menunggu' ? chip('Menunggu persetujuan', 'amber') : t.status === 'tidak' ? chip('Disembunyikan', 'gray') : chip('Tampil di beranda', 'green')) + '</div><div class="sm muted">' + esc(t.isi) + '</div></div><div class="acts">' + (t.status === 'menunggu' ? '<button class="btn btn-teal s" data-act="testi-vis" data-id="' + esc(t.id) + '" data-v="1">' + ico('check', 'sm') + 'Setujui</button><button class="btn btn-sec s" style="color:var(--r-tx)" data-act="testi-vis" data-id="' + esc(t.id) + '" data-v="0">Tolak</button>' : '<button class="icon-btn" data-act="testi-vis" data-id="' + esc(t.id) + '" data-v="' + (t.status === 'tampil' ? '0' : '1') + '" aria-label="' + (t.status === 'tampil' ? 'Sembunyikan' : 'Tampilkan') + '" title="' + (t.status === 'tampil' ? 'Sembunyikan' : 'Tampilkan') + '">' + ico(t.status === 'tampil' ? 'visibility_off' : 'visibility') + '</button>') + '<button class="icon-btn danger" data-act="testi-rm" data-id="' + esc(t.id) + '" aria-label="Hapus">' + ico('delete') + '</button></div></div>').join('') : '<p class="sm muted">Belum ada testimoni dari siswa.</p>') + '</div>' +
     CT.map(t => { const list = items.filter(i => i.tipe === t[0]); return '<div class="glass pad" style="margin-bottom:20px"><div class="row between wrapf gap" style="margin-bottom:10px"><h3 class="row gap-s" style="font-size:18px">' + ico(t[2]) + t[1] + ' <span class="chip chip-gray">' + list.length + '</span></h3><button class="btn btn-sec s" data-act="ct-edit" data-t="' + t[0] + '" data-id="">' + ico('add', 'sm') + 'Tambah</button></div>' +
@@ -2040,8 +2082,8 @@ function kpPayModal(id) {
 
 
 /* ---------- BANK SOAL ---------- */
-const KB = { q: '', j: '', t: '', k: '', n: 50 };
-const BP = { q: '', j: '', t: '', k: '', n: 40, sel: new Set(), all: [] };
+const KB = { q: '', j: '', t: '', k: '', w: '', n: 50, tab: 'soal' };
+const BP = { q: '', j: '', t: '', k: '', w: '', n: 40, sel: new Set(), all: [], wl: [] };
 SEL.bk = new Set();
 const TIPE_LB = { tunggal: '1 jawaban', ganda: 'Jawaban ganda', bs: 'Benar/Salah' };
 const bankKats = list => Array.from(new Set(list.map(x => x.kategori).filter(Boolean))).sort();
@@ -2052,13 +2094,14 @@ const bankPlain = x => {
 };
 function bankFilter(list, F) {
   const q = F.q.trim().toLowerCase();
-  return list.filter(x => jjMatch(x, F.j) && (!F.t || x.tipe === F.t) && (!F.k || x.kategori === F.k) && (!q || (x.teks + ' ' + x.kategori + ' ' + x.sumber).toLowerCase().indexOf(q) > -1));
+  return list.filter(x => jjMatch(x, F.j) && (!F.t || x.tipe === F.t) && (!F.k || x.kategori === F.k) && (!F.w || (F.w === '-' ? !x.idWacana : x.idWacana === F.w)) && (!q || (x.teks + ' ' + x.kategori + ' ' + x.sumber).toLowerCase().indexOf(q) > -1));
 }
-function bankBar(pre, F, list) {
+function bankBar(pre, F, list, wl) {
   return '<div class="row gap wrapf" style="margin-bottom:14px"><div class="search">' + ico('search') + '<input class="inp" id="' + pre + '-q" placeholder="Cari teks soal, kategori, atau asal..." value="' + esc(F.q) + '" autocomplete="off"></div>' +
     '<select class="inp" id="' + pre + '-j" style="width:auto" aria-label="Jenjang">' + jjOpts(F.j, true) + '</select>' +
     '<select class="inp" id="' + pre + '-t" style="width:auto" aria-label="Tipe soal"><option value="">Semua tipe</option>' + Object.keys(TIPE_LB).map(k => '<option value="' + k + '"' + (F.t === k ? ' selected' : '') + '>' + TIPE_LB[k] + '</option>').join('') + '</select>' +
-    '<select class="inp" id="' + pre + '-k" style="width:auto" aria-label="Kategori"><option value="">Semua kategori</option>' + bankKats(list).map(k => '<option' + (F.k === k ? ' selected' : '') + '>' + esc(k) + '</option>').join('') + '</select></div>';
+    '<select class="inp" id="' + pre + '-k" style="width:auto" aria-label="Kategori"><option value="">Semua kategori</option>' + bankKats(list).map(k => '<option' + (F.k === k ? ' selected' : '') + '>' + esc(k) + '</option>').join('') + '</select>' +
+    (wl && wl.length ? '<select class="inp" id="' + pre + '-w" style="width:auto" aria-label="Wacana"><option value="">Semua wacana</option><option value="-"' + (F.w === '-' ? ' selected' : '') + '>Tanpa wacana</option>' + wl.map(w => '<option value="' + esc(w.id) + '"' + (F.w === w.id ? ' selected' : '') + '>' + esc(w.judul) + '</option>').join('') + '</select>' : '') + '</div>';
 }
 const JJ_KELAS = ['4 SD', '5 SD', '6 SD', '7 SMP', '8 SMP', '9 SMP', '10 SMA', '11 SMA', '12 SMA', '10 SMK', '11 SMK', '12 SMK'];
 const JJ_ALL = ['SD', 'SMP', 'SMA', 'SMK'];
@@ -2076,19 +2119,28 @@ function jjMatch(x, f) {
 function aBank() {
   adminFrame('a-bank', 'Bank Soal');
   if (!cache.bk) adminBody(skel(1, 100) + skel(5, 60));
+  if (S.params.open === 'wacana') { KB.tab = 'wacana'; S.params.open = ''; }
   swr('bk', 'bankList', {}, d => { if (S.route === 'a-bank') { adminBody(bankShell(d.questions)); paintBank(); } }).catch(loadErr('retry-bank'));
 }
 function bankShell(list) {
   const n = SEL.bk.size;
   return pageHead('Bank Soal', list.length + ' soal tersimpan. Paket ujian mengambil salinan soal dari sini, jadi soal tetap aman walau paket ujian dihapus.',
     (n ? '<button class="btn btn-danger" data-act="bk-del-sel">' + ico('delete', 'sm') + 'Hapus terpilih (' + n + ')</button>' : '') + (list.length ? '<button class="btn btn-sec" style="color:var(--r-tx)" data-act="bk-del-all">' + ico('delete_sweep', 'sm') + 'Hapus semua</button>' : '') + '<button class="btn btn-pri" data-act="goto" data-to="a-bq" data-id="">' + ico('add_circle', 'sm') + 'Tambah Soal</button>') +
-    '<div class="glass pad">' + bankBar('bk', KB, list) + '<div id="bk-tbl"></div></div>';
+    guide('bank', 'Cara memakai Bank Soal', [
+      'Klik <b>Tambah Soal</b>. Pilih tipe soal, tulis teks soal (boleh rumus), isi pilihan jawaban, lalu klik huruf opsi untuk menandai kunci.',
+      'Soal berwacana (bacaan, tabel, atau gambar yang dipakai beberapa soal): buat wacananya sekali di kartu <b>Wacana</b>, lalu pilih wacana yang sama di setiap soalnya.',
+      'Tombol <b>Simpan &amp; soal baru</b> otomatis memakai wacana yang sama untuk soal berikutnya, jadi soal 1 s.d. 5 untuk Wacana A bisa diketik berturut-turut.',
+      'Tab <b>Wacana</b> menampilkan semua wacana: ubah isinya, tambah soal, atau lihat soal yang memakainya.',
+      'Masukkan soal ke ujian lewat menu <b>Ujian &amp; Soal</b>, tombol <b>Atur soal</b>, lalu <b>Ambil dari Bank Soal</b>.'
+    ]) +
+    '<div class="tabs" style="margin-bottom:14px" role="tablist"><button role="tab" aria-selected="' + (KB.tab !== 'wacana') + '" class="' + (KB.tab !== 'wacana' ? 'on' : '') + '" data-act="bk-tab" data-t="soal">' + ico('quiz', 'sm') + 'Soal <span class="cnt">' + list.length + '</span></button><button role="tab" aria-selected="' + (KB.tab === 'wacana') + '" class="' + (KB.tab === 'wacana' ? 'on' : '') + '" data-act="bk-tab" data-t="wacana">' + ico('menu_book', 'sm') + 'Wacana <span class="cnt">' + bankWl().length + '</span></button></div>' +
+    (KB.tab === 'wacana' ? wcPanelHtml() : '<div class="glass pad">' + bankBar('bk', KB, list, bankWl()) + '<div id="bk-tbl"></div></div>');
 }
 function paintBank() {
   const t = $('#bk-tbl'); if (!t || !cache.bk) return;
   const all = cache.bk.data.questions, list = bankFilter(all, KB), shown = list.slice(0, KB.n);
   t.innerHTML = list.length ? '<p class="xs muted" style="margin-bottom:8px">' + list.length + ' dari ' + all.length + ' soal</p><div class="tw"><table class="tbl"><thead><tr><th style="width:34px"><input type="checkbox" class="chk" data-act="sel-all" data-g="bk"' + (list.every(x => SEL.bk.has(x.id)) ? ' checked' : '') + ' aria-label="Pilih semua"></th><th>No</th><th>Soal</th><th>Tipe</th><th>Jenjang</th><th>Kategori</th><th>Dipakai di</th><th></th></tr></thead><tbody>' +
-    shown.map(x => '<tr' + (SEL.bk.has(x.id) ? ' class="row-sel"' : '') + '><td>' + chk('bk', x.id, SEL.bk.has(x.id)) + '</td><td class="tnum">' + x.urutan + '</td><td style="max-width:420px"><div class="sm">' + (x.gambar ? ico('image', 'sm') + ' ' : '') + fmt(bankPlain(x)) + '</div>' + (x.sumber ? '<div class="xs muted">Asal: ' + esc(x.sumber) + '</div>' : '') + '</td><td>' + chip(TIPE_LB[x.tipe] || x.tipe, 'gray') + '<div style="margin-top:4px">' + irtChip(x) + '</div></td><td>' + (x.jenjang ? chip(jjLabel(x.jenjang), 'blue') : '<span class="muted">Umum</span>') + '</td><td>' + (x.kategori ? esc(x.kategori) : '<span class="muted">-</span>') + '</td><td>' + (x.dipakai ? '<span title="' + esc(x.paket.join(', ')) + '">' + chip(x.dipakai + ' paket', 'green') + '</span>' : '<span class="muted">Belum dipakai</span>') + '</td><td><div class="acts"><button class="icon-btn" data-act="goto" data-to="a-bq" data-id="' + esc(x.id) + '" aria-label="Ubah" title="Ubah">' + ico('edit') + '</button><button class="icon-btn danger" data-act="bk-del" data-id="' + esc(x.id) + '" aria-label="Hapus" title="Hapus">' + ico('delete') + '</button></div></td></tr>').join('') + '</tbody></table></div>' +
+    shown.map(x => '<tr' + (SEL.bk.has(x.id) ? ' class="row-sel"' : '') + '><td>' + chk('bk', x.id, SEL.bk.has(x.id)) + '</td><td class="tnum">' + x.urutan + '</td><td style="max-width:420px"><div class="sm">' + (x.gambar ? ico('image', 'sm') + ' ' : '') + fmt(bankPlain(x)) + '</div>' + (x.idWacana ? '<div style="margin-top:4px">' + wcChip(bankWl(), x.idWacana) + '</div>' : '') + (x.sumber ? '<div class="xs muted">Asal: ' + esc(x.sumber) + '</div>' : '') + '</td><td>' + chip(TIPE_LB[x.tipe] || x.tipe, 'gray') + '</td><td>' + (x.jenjang ? chip(jjLabel(x.jenjang), 'blue') : '<span class="muted">Umum</span>') + '</td><td>' + (x.kategori ? esc(x.kategori) : '<span class="muted">-</span>') + '</td><td>' + (x.dipakai ? '<span title="' + esc(x.paket.join(', ')) + '">' + chip(x.dipakai + ' paket', 'green') + '</span>' : '<span class="muted">Belum dipakai</span>') + '</td><td><div class="acts"><button class="icon-btn" data-act="goto" data-to="a-bq" data-id="' + esc(x.id) + '" aria-label="Ubah" title="Ubah">' + ico('edit') + '</button><button class="icon-btn danger" data-act="bk-del" data-id="' + esc(x.id) + '" aria-label="Hapus" title="Hapus">' + ico('delete') + '</button></div></td></tr>').join('') + '</tbody></table></div>' +
     (list.length > shown.length ? '<div style="text-align:center;margin-top:14px"><button class="btn btn-sec" data-act="bk-more">Tampilkan lebih banyak (' + (list.length - shown.length) + ' lagi)</button></div>' : '') : empty('inventory_2', all.length ? 'Soal tidak ditemukan' : 'Bank Soal masih kosong', all.length ? 'Ubah kata kunci atau filter.' : 'Klik Tambah Soal untuk membuat soal pertama.');
   math(t);
 }
@@ -2101,17 +2153,23 @@ function aBankQ() {
     if (drawn && S.rid === rid0) return; /* data susulan dari server tidak boleh menimpa soal yang sedang diketik */
     drawn = true;
     const first = QE.pk !== S.params; QE.pk = S.params;
-    QE.bank = true; QE.exam = { id: '__bank', judul: 'Bank Soal' }; QE.qs = d.questions;
-    if (first) { QE.cur = S.params.id ? Math.max(0, QE.qs.findIndex(q => q.id === S.params.id)) : -1; QE.dirty = false; }
+    QE.bank = true; QE.exam = { id: '__bank', judul: 'Bank Soal' }; QE.qs = d.questions; QE.wl = d.wacana || [];
+    let wcAct = '';
+    if (first) {
+      QE.cur = S.params.id ? Math.max(0, QE.qs.findIndex(q => q.id === S.params.id)) : -1; QE.dirty = false;
+      QE.stickyWid = S.params.wc || ''; QE.wcFromList = !!S.params.wc; wcAct = S.params.wcEdit ? 'edit' : (S.params.wcNew ? 'new' : '');
+    }
     if (QE.cur >= QE.qs.length) QE.cur = QE.qs.length - 1;
     adminBody(qeShell()); loadQForm();
+    if (wcAct === 'new') ACT['wc-new']();
+    else if (wcAct === 'edit') { if (!QE.wid && S.params.wc) { QE.wid = S.params.wc; } if (wcFind(QE.wl, QE.wid)) ACT['wc-edit'](); }
   }).catch(loadErr('retry-bq'));
 }
 /* ambil soal dari bank ke ujian */
 async function bankPickOpen() {
   const d = await api('bankList', {}); cache.bk = { data: d };
-  Object.assign(BP, { q: '', j: '', t: '', k: '', n: 40, all: d.questions }); BP.sel.clear();
-  openModal({ wide: true, noFocus: true, title: 'Ambil soal dari Bank Soal', body: '<div id="bp-bar">' + bankBar('bp', BP, BP.all) + '</div><div id="bp-list"></div>', foot: bankPickFoot() });
+  Object.assign(BP, { q: '', j: '', t: '', k: '', w: '', n: 40, all: d.questions, wl: d.wacana || [] }); BP.sel.clear();
+  openModal({ wide: true, noFocus: true, title: 'Ambil soal dari Bank Soal', body: '<div id="bp-bar">' + bankBar('bp', BP, BP.all, BP.wl) + '</div>' + (BP.wl.length ? '<p class="xs muted" style="margin:-4px 0 10px">' + ico('menu_book', 'sm') + ' Soal yang memakai wacana yang sama otomatis diletakkan berurutan di ujian. Pilih wacana di filter, lalu centang "Pilih semua" untuk mengambil satu kelompok sekaligus.</p>' : '') + '<div id="bp-list"></div>', foot: bankPickFoot() });
   paintPick();
 }
 const bpHave = () => new Set(QE.qs.map(q => q.idBank).filter(Boolean));
@@ -2120,7 +2178,7 @@ function paintPick() {
   const box = $('#bp-list'); if (!box) return;
   const have = bpHave(), list = bankFilter(BP.all, BP), shown = list.slice(0, BP.n), free = list.filter(x => !have.has(x.id));
   box.innerHTML = list.length ? '<div class="row between wrapf gap" style="margin-bottom:8px"><label class="row gap-s sm" style="cursor:pointer"><input type="checkbox" class="chk" data-act="bp-all"' + (free.length && free.every(x => BP.sel.has(x.id)) ? ' checked' : '') + '> Pilih semua hasil filter (' + free.length + ')</label><span class="xs muted">' + list.length + ' soal</span></div>' +
-    shown.map(x => { const dup = have.has(x.id); return '<label class="row gap-s" style="padding:10px 4px;border-bottom:1px solid var(--line);align-items:flex-start;' + (dup ? 'opacity:.55' : 'cursor:pointer') + '"><input type="checkbox" class="chk" data-act="bp-sel" data-id="' + esc(x.id) + '"' + (BP.sel.has(x.id) ? ' checked' : '') + (dup ? ' disabled' : '') + '><span style="flex:1;min-width:0"><span class="sm" style="display:block">' + (x.gambar ? ico('image', 'sm') + ' ' : '') + fmt(bankPlain(x)) + '</span><span class="row gap-s wrapf" style="margin-top:4px">' + chip(TIPE_LB[x.tipe] || x.tipe, 'gray') + (x.jenjang ? chip(jjLabel(x.jenjang), 'blue') : '') + (x.kategori ? chip(x.kategori, 'gray') : '') + (dup ? chip('Sudah ada di ujian ini', 'amber') : '') + '</span></span></label>'; }).join('') +
+    shown.map(x => { const dup = have.has(x.id); return '<label class="row gap-s" style="padding:10px 4px;border-bottom:1px solid var(--line);align-items:flex-start;' + (dup ? 'opacity:.55' : 'cursor:pointer') + '"><input type="checkbox" class="chk" data-act="bp-sel" data-id="' + esc(x.id) + '"' + (BP.sel.has(x.id) ? ' checked' : '') + (dup ? ' disabled' : '') + '><span style="flex:1;min-width:0"><span class="sm" style="display:block">' + (x.gambar ? ico('image', 'sm') + ' ' : '') + fmt(bankPlain(x)) + '</span><span class="row gap-s wrapf" style="margin-top:4px">' + chip(TIPE_LB[x.tipe] || x.tipe, 'gray') + (x.jenjang ? chip(jjLabel(x.jenjang), 'blue') : '') + (x.kategori ? chip(x.kategori, 'gray') : '') + (x.idWacana ? wcChip(BP.wl, x.idWacana) : '') + (dup ? chip('Sudah ada di ujian ini', 'amber') : '') + '</span></span></label>'; }).join('') +
     (list.length > shown.length ? '<div style="text-align:center;margin-top:12px"><button class="btn btn-sec s" data-act="bp-more">Tampilkan lebih banyak (' + (list.length - shown.length) + ' lagi)</button></div>' : '') : empty('inventory_2', BP.all.length ? 'Soal tidak ditemukan' : 'Bank Soal masih kosong', BP.all.length ? 'Ubah kata kunci atau filter.' : 'Buat soal terlebih dulu di menu Bank Soal.');
   math(box); const f = $('#modal .m-foot'); if (f) f.innerHTML = bankPickFoot();
 }
@@ -2129,7 +2187,7 @@ async function bankPickAdd() {
   const d = await api('bankPick', { idUjian: QE.exam.id, ids: ids });
   bust('ql:' + QE.exam.id); bust('xlist'); bust('pub'); bust('bk');
   const fresh = await api('questionList', { idUjian: QE.exam.id }); cache['ql:' + QE.exam.id] = { data: fresh };
-  const before = QE.qs.length; QE.qs = fresh.questions; QE.cur = Math.min(before, QE.qs.length - 1); QE.dirty = false;
+  const before = QE.qs.length; QE.qs = fresh.questions; QE.wl = fresh.wacana || QE.wl; QE.cur = Math.min(before, QE.qs.length - 1); QE.dirty = false;
   closeModal(); adminBody(examQShell());
   toast(d.added + ' soal ditambahkan dari Bank Soal.' + (d.skipped ? ' ' + d.skipped + ' dilewati karena sudah ada.' : ''), 'success');
 }
@@ -2138,6 +2196,244 @@ async function bankDelete(payload, msg, label) {
   const d = await api('bankDelete', payload); SEL.bk.clear(); bust('bk'); bust('ql:'); bust('pub');
   toast(d.deleted + ' soal dihapus dari Bank Soal.', 'success'); aBank();
 }
+
+/* =====================================================================
+   PANDUAN SINGKAT, WACANA BERSAMA, PRATINJAU UJIAN (ADMIN)
+   ===================================================================== */
+/** Kotak panduan yang bisa dilipat. Status buka/tutup diingat per perangkat. */
+function guide(key, title, steps) {
+  const v = ls.get('pf_gd_' + key), open = v ? v !== '0' : window.innerWidth > 700;
+  return '<details class="guide glass" data-gd="' + key + '"' + (open ? ' open' : '') + '><summary>' + ico('help', 'gd-i') + '<b>' + esc(title) + '</b><span class="xs muted gd-h">' + (open ? 'Klik untuk menyembunyikan' : 'Klik untuk membuka panduan') + '</span>' + ico('expand_more', 'gd-c') + '</summary><ol class="gd-steps">' + steps.map(x => '<li>' + x + '</li>').join('') + '</ol></details>';
+}
+document.addEventListener('toggle', ev => {
+  const d = ev.target; if (!d || !d.dataset || !d.dataset.gd) return;
+  ls.set('pf_gd_' + d.dataset.gd, d.open ? '1' : '0');
+  const h = $('.gd-h', d); if (h) h.textContent = d.open ? 'Klik untuk menyembunyikan' : 'Klik untuk membuka panduan';
+}, true);
+const fh = t => '<p class="xs muted" style="margin-top:6px">' + t + '</p>';
+
+/* ---------- wacana: data bersama ---------- */
+const wcFind = (list, id) => (list || []).find(w => w.id === id) || null;
+/** Cuplikan wacana satu baris: tabel, gambar, dan rumus blok diringkas; rumus sebaris tetap utuh (dirender lewat fmt). */
+const wcPlain = t => {
+  let x = String(t || '').replace(/^\s*\|.*$/gm, '\u0001').replace(/(\u0001\s*)+/g, ' [tabel] ').replace(/^\s*(https?:\/\/\S+|\[\[img:\w+\]\])\s*$/gm, ' [gambar] ').replace(/\$\$[\s\S]*?\$\$/g, ' [rumus] ').replace(/\s+/g, ' ').trim();
+  if (x.length > 140) { x = x.slice(0, 140); if ((x.match(/\$/g) || []).length % 2) x = x.slice(0, x.lastIndexOf('$')); x = x.replace(/\s+\S*$/, '') + ' …'; }
+  return x;
+};
+const wcChip = (list, id) => { const w = wcFind(list, id); return w ? '<span class="chip chip-teal wc-chip" title="Soal ini memakai wacana bersama">' + ico('menu_book', 'sm') + esc(w.judul) + '</span>' : ''; };
+function wcSuggest(list) {
+  const used = new Set((list || []).map(w => String(w.judul || '').trim().toLowerCase()));
+  for (let i = 0; i < 300; i++) { const n = 'Wacana ' + (i < 26 ? String.fromCharCode(65 + i) : i + 1); if (!used.has(n.toLowerCase())) return n; }
+  return 'Wacana baru';
+}
+const bankWl = () => (cache.bk && cache.bk.data && cache.bk.data.wacana) || [];
+const wcUse = w => w ? (w.bank + ' soal di Bank Soal' + (w.ujian ? ', ' + w.ujian + ' soal di ujian' : '')) : '';
+
+/* ---------- wacana di editor Bank Soal ---------- */
+function syncWed() { if (!QE.wed) return; const n = $('#qe-wc-nama'), i = $('#qe-wc-isi'); if (n) QE.wed.judul = n.value; if (i) QE.wed.isi = i.value; }
+function wcText() { if (QE.wed) return QE.wed.isi; const w = wcFind(QE.wl, QE.wid); return w ? w.isi : ''; }
+function paintWc() {
+  const box = $('#qe-wcbox'); if (!box) return;
+  const wl = QE.wl || [], w = wcFind(wl, QE.wid), ed = QE.wed, cur = qCur();
+  const others = QE.wid ? QE.qs.filter(q => q.idWacana === QE.wid && !(cur && q.id === cur.id)).length : 0;
+  let h = '<div class="row between wrapf gap" style="margin-bottom:6px"><h3 class="row gap-s" style="font-size:17px">' + ico('menu_book') + 'Wacana / bacaan (opsional)</h3>' + (wl.length ? '<button type="button" class="btn btn-ghost s" data-act="goto" data-to="a-bank" data-open="wacana">' + ico('list', 'sm') + 'Daftar wacana</button>' : '') + '</div>' +
+    '<p class="sm muted" style="margin-bottom:12px">Satu wacana bisa dipakai beberapa soal, misalnya <b>Wacana A untuk soal 1 s.d. 5</b> dan <b>Wacana B untuk soal 20 s.d. 23</b>. Buat wacananya sekali, lalu pilih wacana yang sama di setiap soalnya. Siswa melihat wacana di kiri dan soal di kanan. Kosongkan bila soal tidak memerlukan bacaan.</p>';
+  if (!ed) {
+    h += '<div class="row gap-s wrapf"><select class="inp" id="qe-wc" style="flex:1 1 240px;width:auto" aria-label="Pilih wacana untuk soal ini"><option value="">Tanpa wacana</option>' + wl.map(x => '<option value="' + esc(x.id) + '"' + (x.id === QE.wid ? ' selected' : '') + '>' + esc(x.judul) + ' (dipakai ' + x.bank + ' soal)</option>').join('') + '</select><button type="button" class="btn btn-sec" data-act="wc-new">' + ico('add', 'sm') + 'Buat wacana baru</button></div>';
+    if (QE.autoWc && w) h += '<p class="xs" style="margin-top:8px;color:var(--t-tx)">' + ico('auto_awesome', 'sm') + ' ' + esc(w.judul) + ' dipilih otomatis, sama dengan soal sebelumnya. Ganti bila soal ini memakai wacana lain.</p>';
+    if (w) h += '<div class="wc-view"><div class="row between wrapf gap-s" style="margin-bottom:6px"><span class="xs muted">' + (others ? 'Wacana ini juga dipakai ' + others + ' soal lain di Bank Soal' : 'Baru dipakai soal ini') + '</span><button type="button" class="btn btn-ghost s" data-act="wc-edit">' + ico('edit', 'sm') + 'Ubah isi wacana</button></div><div class="wc-body">' + fmt(w.isi) + '</div></div>';
+    else if (QE.wid) h += '<p class="sm" style="margin-top:8px;color:var(--r-tx)">Wacana yang tertaut sudah dihapus. Pilih wacana lain atau Tanpa wacana.</p>';
+  } else {
+    const ow = ed.id ? wcFind(wl, ed.id) : null, nUse = ow ? ow.bank + ow.ujian : 0;
+    h += '<div class="wc-ed"><div class="row between wrapf gap-s" style="margin-bottom:10px"><b>' + (ed.id ? 'Ubah wacana' : 'Wacana baru') + '</b>' + (nUse ? chip('Dipakai ' + wcUse(ow), 'amber') : '') + '</div>' +
+      '<div class="field"><label class="lbl" for="qe-wc-nama">Nama wacana (hanya terlihat admin)</label><input class="inp" id="qe-wc-nama" maxlength="80" value="' + esc(ed.judul) + '" placeholder="Contoh: Wacana A - Tabel penjualan"></div>' +
+      '<div class="row between wrapf gap-s" style="margin-bottom:6px"><label class="lbl" for="qe-wc-isi" style="margin:0">Isi wacana</label><div class="row gap-s"><button type="button" class="tbl-btn" data-act="tbl-open" data-target="qe-wc-isi">' + ico('table_chart', 'sm') + 'Tabel</button><button class="btn btn-sec s" type="button" data-act="upload" data-target="qe-wc-isi" data-kind="soal" data-mode="append">' + ico('upload', 'sm') + 'Sisipkan gambar</button></div></div>' +
+      '<textarea class="inp qe-f" id="qe-wc-isi" rows="8" maxlength="20000" placeholder="Tempel teks bacaan di sini. Boleh memakai rumus LaTeX ($...$), URL gambar (satu baris), atau tabel.">' + esc(ed.isi) + '</textarea>' +
+      (nUse > 1 ? '<p class="xs" style="color:var(--a-tx);margin-top:6px">' + ico('info', 'sm') + ' Perubahan isi berlaku untuk semua soal yang memakai wacana ini, termasuk soal yang sudah ada di ujian.</p>' : '<p class="xs muted" style="margin-top:6px">Wacana ikut tersimpan otomatis saat Anda menekan Simpan soal.</p>') +
+      '<div class="row gap-s wrapf" style="justify-content:flex-end;margin-top:10px"><button type="button" class="btn btn-ghost" data-act="wc-cancel">Batal</button><button type="button" class="btn btn-pri" data-act="wc-save">' + ico('save', 'sm') + 'Simpan wacana</button></div></div>';
+  }
+  box.innerHTML = h; math(box);
+}
+async function wcSaveInline(quiet) {
+  syncWed(); const ed = QE.wed; if (!ed) return QE.wid;
+  if (!String(ed.isi || '').trim()) { mark('qe-wc-isi', true); throw new Error('Isi wacana masih kosong. Tulis bacaannya atau klik Batal.'); }
+  const o = await flushImages({ isi: ed.isi });
+  const d = await api('wacanaSave', { id: ed.id || undefined, judul: String(ed.judul || '').trim(), isi: o.isi });
+  QE.wl = d.list; if (cache.bk && cache.bk.data) cache.bk.data.wacana = d.list;
+  QE.wid = d.id; QE.wed = null; QE.autoWc = false; paintWc(); paintPreview();
+  const cur = qCur();
+  if (!quiet) toast('Wacana "' + d.judul + '" disimpan.' + (!cur || cur.idWacana !== d.id ? ' Klik Simpan soal agar soal ini memakainya.' : ''), 'success');
+  return d.id;
+}
+
+/* ---------- daftar wacana (tab di Bank Soal) ---------- */
+function wcPanelHtml() {
+  const wl = bankWl(), qs = (cache.bk && cache.bk.data.questions) || [];
+  return '<div class="glass pad"><div class="row between wrapf gap" style="margin-bottom:12px"><p class="sm muted" style="max-width:660px">Wacana adalah bacaan, tabel, atau gambar yang dipakai bersama oleh beberapa soal. Di layar ujian, wacana tampil di kiri dengan keterangan <b>"Wacana untuk soal nomor 1 s.d. 5"</b>, dan soal-soalnya selalu berurutan.</p><button class="btn btn-pri" data-act="wc-add">' + ico('add_circle', 'sm') + 'Buat Wacana</button></div>' +
+    (wl.length ? '<div class="wc-cards">' + wl.map(w => {
+      const first = qs.find(q => q.idWacana === w.id);
+      return '<div class="wc-card"><div class="wc-card-h"><span class="tile teal">' + ico('menu_book', 'sm') + '</span><div style="flex:1;min-width:0"><b>' + esc(w.judul) + '</b><div class="row gap-s wrapf" style="margin-top:4px">' + (w.bank ? chip(w.bank + ' soal di bank', 'teal') : chip('Belum ada soal', 'gray')) + (w.ujian ? chip(w.ujian + ' soal di ujian', 'blue') : '') + '</div></div></div>' +
+        '<div class="wc-card-b sm">' + fmt(wcPlain(w.isi)) + '</div>' +
+        '<div class="wc-card-f"><button class="btn btn-pri s" data-act="wc-addq" data-id="' + esc(w.id) + '" title="Tulis soal baru yang memakai wacana ini">' + ico('add', 'sm') + 'Tambah soal</button>' + (w.bank ? '<button class="btn btn-sec s" data-act="wc-show" data-id="' + esc(w.id) + '" title="Tampilkan soal-soal yang memakai wacana ini">' + ico('filter_list', 'sm') + 'Lihat soal</button>' : '') + '<button class="btn btn-ghost s" data-act="wc-open" data-id="' + esc(w.id) + '" data-q="' + esc(first ? first.id : '') + '" title="Ubah nama atau isi wacana">' + ico('edit', 'sm') + 'Ubah</button><button class="btn btn-ghost s danger-t" data-act="wc-del" data-id="' + esc(w.id) + '" title="Hapus wacana">' + ico('delete', 'sm') + 'Hapus</button></div></div>';
+    }).join('') + '</div>' : empty('menu_book', 'Belum ada wacana', 'Klik Buat Wacana untuk membuat bacaan pertama, lalu tulis soal-soal yang memakainya.')) + '</div>';
+}
+async function wcDelete(id) {
+  const w = wcFind(bankWl(), id); if (!w) return;
+  const n = w.bank + w.ujian;
+  if (!(await confirmBox('Hapus <b>' + esc(w.judul) + '</b>?' + (n ? ' Wacana ini dipakai ' + esc(wcUse(w)) + '. Soal-soal tersebut tetap ada, tetapi menjadi soal tanpa wacana.' : ''), 'Hapus wacana', true, 'Hapus wacana?'))) return;
+  const d = await api('wacanaDelete', { id: id });
+  bust('bk'); bust('ql:'); bust('pub');
+  toast('Wacana dihapus.' + (d.unlinked ? ' ' + d.unlinked + ' soal kini tanpa wacana.' : ''), 'success'); aBank();
+}
+
+/* ---------- soal ujian: kelompok wacana + atur urutan ---------- */
+function qBlocks(qs) {
+  const b = [];
+  qs.forEach((q, i) => { const last = b[b.length - 1]; if (q.idWacana && last && last.wid === q.idWacana) last.items.push({ q: q, i: i }); else b.push({ wid: q.idWacana || '', items: [{ q: q, i: i }] }); });
+  return b;
+}
+const mvBtns = (k, i, upOff, downOff, what) => '<span class="mv"><button class="icon-btn sm" data-act="eq-mv" data-k="' + k + '" data-i="' + i + '" data-d="-1" aria-label="Naikkan ' + what + '" title="Naikkan ' + what + '"' + (upOff ? ' disabled' : '') + '>' + ico('arrow_upward') + '</button><button class="icon-btn sm" data-act="eq-mv" data-k="' + k + '" data-i="' + i + '" data-d="1" aria-label="Turunkan ' + what + '" title="Turunkan ' + what + '"' + (downOff ? ' disabled' : '') + '>' + ico('arrow_downward') + '</button></span>';
+function eqRow(x, mv) {
+  const q = x.q, i = x.i;
+  return '<div class="eq-row"><span class="chip chip-gray tnum eq-no">' + (i + 1) + '</span><div style="flex:1;min-width:0"><div class="sm">' + (q.gambar ? ico('image', 'sm') + ' ' : '') + fmt(bankPlain(q)) + '</div><div class="row gap-s wrapf" style="margin-top:4px">' + chip(TIPE_LB[q.tipe] || q.tipe, 'gray') + chip(q.bobot + ' poin', 'gray') + '</div></div>' + mv +
+    '<button class="icon-btn danger" data-act="eq-del" data-id="' + esc(q.id) + '" data-n="' + (i + 1) + '" aria-label="Keluarkan soal ' + (i + 1) + ' dari ujian" title="Keluarkan dari ujian (soal tetap ada di Bank Soal)">' + ico('remove_circle_outline') + '</button></div>';
+}
+/** Ringkasan di atas daftar soal ujian: "Wacana A: soal nomor 1 s.d. 5", "Wacana B: soal nomor 20 s.d. 23". */
+function wcMapHtml() {
+  const bl = qBlocks(QE.qs).filter(b => b.wid);
+  if (!bl.length) return '<div class="wc-map empty">' + ico('menu_book', 'sm') + '<span>Belum ada soal berwacana di ujian ini. Wacana dibuat di <b>Bank Soal &gt; tab Wacana</b>, lalu soalnya diambil ke ujian.</span></div>';
+  return '<div class="wc-map"><div class="wc-map-h">' + ico('menu_book', 'sm') + '<b>Peta wacana</b><span class="xs muted">Klik untuk melompat ke kelompoknya</span></div><div class="wc-map-l">' + bl.map(b => {
+    const w = wcFind(QE.wl, b.wid), ns = b.items.map(x => x.i + 1);
+    return '<button type="button" class="wc-map-i" data-act="wc-jump" data-id="' + esc(b.wid) + '"><b>' + esc(w ? w.judul : 'Wacana') + '</b><span>soal nomor ' + numRanges(ns) + '</span></button>';
+  }).join('') + '</div></div>';
+}
+function eqListHtml() {
+  const bl = qBlocks(QE.qs), nb = bl.length;
+  return bl.map((b, bi) => {
+    if (!b.wid) return eqRow(b.items[0], mvBtns('b', bi, bi === 0, bi === nb - 1, 'soal'));
+    const w = wcFind(QE.wl, b.wid), ns = b.items.map(x => x.i + 1), n = b.items.length;
+    return '<div class="wc-grp" id="wcg-' + esc(b.wid) + '"><div class="wc-grp-h"><span class="tile teal" style="width:36px;height:36px;border-radius:12px">' + ico('menu_book', 'sm') + '</span><div style="flex:1;min-width:0"><b>' + esc(w ? w.judul : 'Wacana') + '</b> <span class="sm" style="color:var(--t-tx);font-weight:700">· untuk soal nomor ' + numRanges(ns) + '</span><div class="xs muted wc-snip">' + fmt(wcPlain(w ? w.isi : (b.items[0].q.wacana || ''))) + '</div></div>' + mvBtns('b', bi, bi === 0, bi === nb - 1, 'seluruh kelompok wacana') + '</div>' +
+      b.items.map((x, k) => eqRow(x, n > 1 ? mvBtns('q', x.i, k === 0, k === n - 1, 'soal di dalam wacana') : '')).join('') + '</div>';
+  }).join('');
+}
+function eqMove(kind, i, d) {
+  if (kind === 'b') {
+    const bl = qBlocks(QE.qs), j = i + d; if (j < 0 || j >= bl.length) return;
+    const t = bl[i]; bl[i] = bl[j]; bl[j] = t;
+    QE.qs = [].concat.apply([], bl.map(b => b.items.map(x => x.q)));
+  } else {
+    const q = QE.qs[i], j = i + d, o = QE.qs[j];
+    if (!q || !o || !q.idWacana || o.idWacana !== q.idWacana) return;
+    QE.qs[i] = o; QE.qs[j] = q;
+  }
+  const y = window.scrollY; adminBody(examQShell()); window.scrollTo(0, y);
+  QE.dirty = true; eqSaveOrder();
+}
+const eqSaveOrder = debounce(async () => {
+  const id = QE.exam && QE.exam.id; if (!id) return;
+  try {
+    await api('questionReorder', { idUjian: id, ids: QE.qs.map(q => q.id) }, { silent: true });
+    bust('ql:' + id); bust('pub'); QE.dirty = false; toast('Urutan soal disimpan.', 'success');
+  } catch (e) { QE.dirty = false; toast(e.message, 'error'); bust('ql:' + id); if (S.route === 'a-q') aQuestions(); }
+}, 700);
+
+/* ---------- PRATINJAU UJIAN (admin melihat layar siswa) ---------- */
+const PVM = /[?&]pv=1(&|$)/.test(location.search); /* true = halaman ini berjalan di dalam bingkai pratinjau */
+let PVD = null;
+const PV = { id: '', title: '', dev: ls.get('pf_pvdev') || 'laptop', data: null, draft: null };
+const PV_DEV = [['laptop', 'laptop_windows', 'Laptop'], ['tablet', 'tablet_mac', 'Tablet'], ['hp', 'smartphone', 'HP']];
+/** Bingkai pratinjau: menunggu data dari halaman admin lewat postMessage (asal yang sama saja). */
+function bootPreview() {
+  setApp('<div class="wrap page">' + skel(1, 80) + skel(1, 380) + '</div>');
+  if (window.parent === window) { setApp(errBox('Halaman ini hanya dipakai untuk pratinjau ujian dari menu admin.')); return; }
+  window.addEventListener('message', ev => {
+    if (ev.origin !== location.origin || ev.source !== window.parent || !ev.data || ev.data.pf !== 'pv-data') return;
+    startPreview(ev.data.payload);
+  });
+  window.parent.postMessage({ pf: 'pv-ready' }, location.origin);
+}
+function startPreview(d) {
+  leaveCbtTimers(); closeModal();
+  Object.assign(PENDING, d.pending || {});
+  PVD = d; S.result = null;
+  initCbt(d, true); C.preview = true; C.startIso = new Date().toISOString(); C.mk = {};
+  if (d.start) C.cur = Math.min(d.start, C.qs.length - 1);
+  if (S.route === 'exam') renderCbt(); else go('exam');
+}
+/** Nilai pratinjau dihitung di browser memakai kunci dari server. Tidak ada yang disimpan. */
+function previewResult() {
+  const keys = (PVD && PVD.keys) || {}; let benar = 0, salah = 0, kosong = 0, got = 0, tot = 0;
+  const review = C.qs.map(q => {
+    const k = keys[q.id] || {}, w = num(q.bobot) || 1; tot += w;
+    let ans, ok = null;
+    if (q.tipe === 'bs') { const a = bsAns(q); ans = a.some(x => x !== '-') ? a.join(',') : ''; }
+    else ans = String(C.ans[q.id] || '').split(',').filter(Boolean).sort().join(',');
+    if (ans) ok = ans === String(k.kunci || '');
+    if (!ans) kosong++; else if (ok) { benar++; got += w; } else salah++;
+    return { id: q.id, tipe: q.tipe, wid: q.wid, wacana: q.wacana, teks: q.teks, gambar: q.gambar, opsi: q.opsi, pernyataan: q.pernyataan, kunci: k.kunci || '', jawaban: ans, benar: ok, pembahasan: k.pembahasan || '' };
+  });
+  return { sid: C.sid, judul: C.exam.judul, nama: C.nama, skor: tot ? Math.round(got / tot * 1000) / 10 : 0, benar: benar, salah: salah, kosong: kosong, total: C.qs.length, mulai: C.startIso, selesai: new Date().toISOString(), review: PVD && PVD.exam && PVD.exam.tampilPembahasan === 'tidak' ? null : review, preview: true };
+}
+/** Soal bank (format editor) -> format yang diterima layar ujian siswa (sama dengan clientQuestion_ di server). */
+function toClientQ(q, wtext) {
+  const base = { id: q.id || 'draft', no: 0, tipe: q.tipe === 'bs' ? 'bs' : (q.tipe === 'ganda' ? 'ganda' : 'tunggal'), wid: q.idWacana || '', wacana: wtext != null ? wtext : (q.wacana || ''), teks: q.teks || '', gambar: imgSrc(q.gambar || ''), bobot: num(q.bobot) || 1 };
+  if (base.tipe === 'bs') return Object.assign(base, { opsi: [], pernyataan: bsParse(q) });
+  return Object.assign(base, { opsi: ['A', 'B', 'C', 'D', 'E'].filter(k => q['opsi' + k] !== '' && q['opsi' + k] != null).map(k => ({ k: k, t: String(q['opsi' + k]) })) });
+}
+/** Pratinjau soal yang sedang diketik di editor Bank Soal (belum disimpan), bersama soal lain yang memakai wacana yang sama. */
+function draftPreviewData() {
+  syncWed();
+  const f = readQForm(), cur = qCur(), wtx = wcText();
+  const dq = Object.assign({}, f, { id: cur ? cur.id : 'draft' });
+  if (f.tipe === 'bs') dq.opsiA = f.pernyataan;
+  const gid = QE.wed ? (QE.wed.id || '__new') : QE.wid;
+  dq.idWacana = String(wtx || '').trim() ? gid : '';
+  let list = [dq];
+  if (dq.idWacana && dq.idWacana !== '__new') {
+    const sib = QE.qs.filter(q => q.idWacana === dq.idWacana), at = sib.findIndex(q => cur && q.id === cur.id);
+    list = sib.slice(); if (at > -1) list[at] = dq; else list.push(dq);
+  }
+  const keys = {};
+  list.forEach(q => { keys[q.id] = { kunci: q.tipe === 'bs' ? String(q.kunci || '') : String(q.kunci || '').split(',').filter(Boolean).sort().join(','), pembahasan: q.pembahasan || '' }; });
+  const pending = {}; Object.keys(PENDING).forEach(k => { pending[k] = PENDING[k]; });
+  return { sid: 'PV-draft-' + Date.now(), nama: (S.user && S.user.nama) || 'Admin', exam: { id: 'draft', judul: 'Pratinjau soal (belum disimpan)', durasi: 60, tampilPembahasan: 'ya' }, questions: list.map(q => toClientQ(q, q.idWacana ? wtx : '')), answers: {}, endsAt: Date.now() + 3600000, serverNow: Date.now(), preview: true, keys: keys, pending: pending, start: Math.max(0, list.indexOf(dq)) };
+}
+async function openPreview(o) {
+  PV.id = o.id || ''; PV.title = o.title || ''; PV.draft = !!o.draft;
+  PV.data = o.draft ? o.draft : await api('examPreview', { idUjian: PV.id });
+  pvShow();
+}
+function pvShow() {
+  let x = $('#pvx');
+  if (!x) { x = document.createElement('div'); x.id = 'pvx'; x.setAttribute('role', 'dialog'); x.setAttribute('aria-modal', 'true'); x.setAttribute('aria-label', 'Pratinjau ujian'); document.body.appendChild(x); }
+  const ex = PV.data.exam || {};
+  const notes = [];
+  if (!PV.draft && ex.acakSoal === 'ya') notes.push('urutan soal diacak per peserta (kelompok wacana tetap utuh)');
+  if (!PV.draft && ex.acakOpsi === 'ya') notes.push('pilihan jawaban diacak per peserta');
+  if (!PV.draft && ex.status === 'draft') notes.push('ujian masih <b>Draft</b>, belum terlihat oleh siswa');
+  x.innerHTML = '<div class="pvx-bar"><div class="pvx-t"><span class="chip chip-amber">' + ico('visibility', 'sm') + 'Mode pratinjau</span><b title="' + esc(PV.title) + '">' + esc(PV.title) + '</b></div>' +
+    '<div class="seg-s pvx-dev" role="group" aria-label="Ukuran layar">' + PV_DEV.map(d => '<button data-act="pv-dev" data-d="' + d[0] + '" class="' + (PV.dev === d[0] ? 'on' : '') + '" aria-pressed="' + (PV.dev === d[0]) + '">' + ico(d[1], 'sm') + d[2] + '</button>').join('') + '</div>' +
+    '<div class="row gap-s"><button class="btn btn-sec s" data-act="pv-restart" title="Mulai dari awal dengan jawaban kosong">' + ico('restart_alt', 'sm') + 'Mulai ulang</button><button class="btn btn-pri s" data-act="pv-close">' + ico('close', 'sm') + 'Tutup</button></div></div>' +
+    '<div class="pvx-note">' + ico('info', 'sm') + '<span>Ini layar yang dilihat siswa saat ujian berlangsung. Silakan coba menjawab, pindah soal, dan menekan Selesai untuk melihat halaman hasil. <b>Jawaban tidak disimpan</b> dan tidak masuk ke hasil peserta.' + (notes.length ? ' Catatan: ' + notes.join('; ') + '.' : '') + '</span></div>' +
+    '<div class="pvx-stage"><div class="pvx-frame ' + PV.dev + '" id="pvx-fr"><iframe id="pvx-if" title="Layar ujian siswa (pratinjau)" src="index.html?pv=1&r=' + Date.now() + '"></iframe></div></div>';
+  x.classList.add('open'); document.body.classList.add('noscroll');
+}
+function pvSend() {
+  const f = $('#pvx-if'); if (!f || !f.contentWindow || !PV.data) return;
+  f.contentWindow.postMessage({ pf: 'pv-data', payload: PV.data }, location.origin);
+}
+async function pvRestart() {
+  if (PV.draft) PV.data = Object.assign({}, PV.data, { sid: 'PV-draft-' + Date.now(), endsAt: Date.now() + 3600000, serverNow: Date.now() });
+  else PV.data = await api('examPreview', { idUjian: PV.id });
+  pvSend();
+}
+function pvClose() { const x = $('#pvx'); if (x) { x.classList.remove('open'); x.innerHTML = ''; } document.body.classList.remove('noscroll'); }
+window.addEventListener('message', ev => {
+  if (PVM || ev.origin !== location.origin || !ev.data) return;
+  const f = $('#pvx-if'); if (!f || ev.source !== f.contentWindow) return;
+  if (ev.data.pf === 'pv-ready') pvSend();
+  else if (ev.data.pf === 'pv-restart') run($('[data-act="pv-restart"]'), pvRestart);
+});
 
 /* =====================================================================
    ROUTER, EVENT DELEGATION, BOOT
@@ -2179,7 +2475,10 @@ function navLoad(show) {
   } else if (el) { el.classList.remove('on'); }
 }
 /* Perpindahan menu seketika (tanpa jeda buatan): halaman digambar dari cache, data disegarkan di latar. */
-function go(route, params) { clearTimeout(NAVT); navLoad(false); S.navReady = true; goNow(route, params); }
+function go(route, params) {
+  if (PVM && route !== 'exam' && route !== 'result') { toast('Mode pratinjau: halaman lain tidak dibuka di sini. Tutup pratinjau untuk kembali.', 'info'); return; }
+  clearTimeout(NAVT); navLoad(false); S.navReady = true; goNow(route, params);
+}
 function goNow(route, params) {
   if (SCROLL_TO[route]) { scrollSection(SCROLL_TO[route]); return; }
   route = homeUrlGuard(route);
@@ -2221,12 +2520,7 @@ const ACT = {
   goto: el => go(el.dataset.to, { id: el.dataset.id || '', open: el.dataset.open || '' }),
   'goto-login': () => loginModal(),
   'goto-dash': () => go(dashRoute()),
-  burger: () => {
-    const m = $('#mmenu'); if (!m) return;
-    const open = m.classList.toggle('open'), b = $('.burger');
-    if (b) { b.setAttribute('aria-expanded', open ? 'true' : 'false'); const i = b.querySelector('.ms, .material-symbols-rounded, span'); if (i) i.textContent = open ? 'close' : 'menu'; }
-    if (open) setTimeout(() => document.addEventListener('click', function f(e) { if (!e.target.closest('#mmenu, .burger')) { m.classList.remove('open'); if (b) { b.setAttribute('aria-expanded', 'false'); const i = b.querySelector('.ms, .material-symbols-rounded, span'); if (i) i.textContent = 'menu'; } } document.removeEventListener('click', f); }), 0);
-  },
+  burger: () => { const m = $('#mmenu'); if (m) m.classList.toggle('open'); },
   'side-open': () => { $('#side').classList.add('open'); $('#scrim').classList.add('on'); },
   'side-close': () => { $('#side').classList.remove('open'); $('#scrim').classList.remove('on'); },
   logout: el => run(el, async () => {
@@ -2248,7 +2542,7 @@ const ACT = {
   /* beranda & katalog */
   'ex-j': el => { S.f.j = el.dataset.j; refreshExGrid(); },
   start: el => startExamById(el.dataset.id, el),
-  buy: el => { const ex = ((S.pub && S.pub.exams) || []).find(x => x.id === el.dataset.id); if (ex && !num(ex.jumlahSoal)) return; buyModal(el.dataset.id); },
+  buy: el => buyModal(el.dataset.id),
   'buy-send': el => run(el, () => sendPayment(el)),
   'check-pay': () => checkPayModal(),
   'cp-do': el => run(el, checkPay),
@@ -2278,6 +2572,7 @@ const ACT = {
   'open-result': el => run(el, async () => { const r = await api('getResult', { sid: el.dataset.sid }, { anon: true }); S.result = r; S.backTo = dashRoute(); go('result'); }),
   print: el => run(el, printResult),
   'res-back': el => {
+    if (PVM) { window.parent.postMessage({ pf: 'pv-restart' }, location.origin); return; }
     const to = el.dataset.to || dashRoute();
     go(to);
     if (to === 'a-exams' && RS.id) run(null, async () => { RS.sel.clear(); RS.data = await api('resultsList', { idUjian: RS.id }); resultsOpen(); });
@@ -2350,12 +2645,6 @@ const ACT = {
     if (!(await confirmBox('Hapus <b>' + ids.length + '</b> hasil peserta terpilih? Skor dan riwayat jawabannya ikut terhapus dan tidak dapat dikembalikan.', 'Hapus terpilih', true, 'Hapus hasil terpilih?'))) { resultsOpen(); return; }
     const d = await api('resultDelete', { sids: ids }); await resultsAfterDelete(d.deleted);
   }),
-  'rs-rescore': el => run(el, async () => {
-    if (!(await confirmBox('Hitung ulang skor <b>seluruh peserta</b> pada ujian <b>' + esc(RS.judul) + '</b> dari jawaban yang tersimpan, memakai parameter soal (b dan a) saat ini? Gunakan setelah parameter IRT soal diubah.', 'Hitung ulang', false, 'Hitung ulang skor?'))) { resultsOpen(); return; }
-    const d = await api('rescore', { idUjian: RS.id });
-    RS.data = await api('resultsList', { idUjian: RS.id }); bust('xlist'); bust('sdash'); bust('adash'); bust('res');
-    resultsOpen(); toast(d.diubah + ' dari ' + d.total + ' hasil diperbarui.', 'success');
-  }),
   'rs-del-all': el => run(el, async () => {
     if (!(await confirmBox('Hapus <b>SELURUH</b> hasil peserta pada ujian <b>' + esc(RS.judul) + '</b>? Skor dan riwayat jawaban ikut terhapus dan tidak dapat dikembalikan.', 'Hapus semua hasil', true, 'Hapus seluruh hasil?'))) { resultsOpen(); return; }
     const d = await api('resultDelete', { idUjian: RS.id, all: true }); await resultsAfterDelete(d.deleted);
@@ -2403,9 +2692,6 @@ const ACT = {
   'pay-approve': el => run(el, async () => { if (await confirmBox('Setujui pembayaran ini dan buat kode redeem?', 'Setujui', false, 'Verifikasi pembayaran')) await approvePay(el.dataset.id, el); }),
   'pay-reject': el => rejectModal(el.dataset.id),
   'pay-del': el => run(null, () => del('Hapus data pembayaran ini? Foto bukti transfer di Google Drive ikut terhapus. Kode redeem yang belum dipakai dari pembayaran ini juga dihapus.', 'Hapus pembayaran', 'paymentDelete', el.dataset.id, () => { bust('plist'); bust('clist'); bust('adash'); aPay(); })),
-  'nt-token': el => run(el, async () => { const v = val('nt-token').trim(); if (!v) { toast('Tempel token Fonnte dulu.', 'error'); return; } await api('notifTokenSave', { token: v }); bust('cfg'); toast('Token tersimpan.', 'success'); aHome(); }),
-  'nt-save': el => run(el, async () => { await api('configSave', { values: { NOTIF_WA_AKTIF: val('nt-on'), NOTIF_WA_ADMIN: val('nt-adm'), NOTIF_WA_PENGGUNA: val('nt-usr') } }); bust('cfg'); toast('Pengaturan notifikasi tersimpan.', 'success'); }),
-  'nt-test': el => run(el, async () => { await api('notifTest', {}); toast('Pesan uji terkirim ke WhatsApp admin.', 'success'); }),
   'kota-save': el => run(el, async () => { const v = val('ac-kota').trim(); await api('configSave', { values: { KOTA: v } }); if (cache.cfg && cache.cfg.data) cache.cfg.data.KOTA = v; toast('Kota tersimpan.', 'success'); }),
   'sig-pick': el => sigPick(el.dataset.k),
   'sig-del': el => run(el, async () => { await api('signatureSave', { kind: el.dataset.k, hapus: true }); await sigRefresh(); toast('Gambar dihapus.', 'success'); }),
@@ -2513,7 +2799,32 @@ const ACT = {
   'ct-edit': el => contentModal(el.dataset.t, el.dataset.id),
   'ct-save': el => run(el, saveContent),
   'ct-del': el => run(null, () => del('Hapus item ini dari beranda?', 'Hapus', 'contentDelete', el.dataset.id, () => { bust('ctlist'); bust('pub'); S.pub = null; ls.del('pf_pub'); aHome(); })),
-  'cfg-save': el => run(el, saveConfig)
+  'cfg-save': el => run(el, saveConfig),
+  /* pratinjau ujian */
+  'ex-preview': el => {
+    const e = cache.xlist && cache.xlist.data.find(x => x.id === el.dataset.id);
+    if (e && !e.jumlahSoal) { toast('Ujian ini belum punya soal. Klik Soal untuk mengambil dari Bank Soal.', 'warn'); return; }
+    return run(el, () => openPreview({ id: el.dataset.id, title: e ? e.judul : 'Pratinjau ujian' }));
+  },
+  'eq-pv': el => run(el, () => openPreview({ id: QE.exam.id, title: QE.exam.judul })),
+  'qe-pv-full': () => openPreview({ draft: draftPreviewData(), title: 'Pratinjau soal (belum disimpan)' }),
+  'pv-dev': el => { PV.dev = el.dataset.d; ls.set('pf_pvdev', PV.dev); const f = $('#pvx-fr'); if (f) f.className = 'pvx-frame ' + PV.dev; $$('[data-act="pv-dev"]').forEach(b => { const on = b.dataset.d === PV.dev; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }); },
+  'pv-restart': el => run(el, pvRestart),
+  'pv-close': () => pvClose(),
+  /* soal ujian: urutan */
+  'wc-jump': el => { const g = document.getElementById('wcg-' + el.dataset.id); if (g) { g.scrollIntoView({ behavior: 'smooth', block: 'start' }); g.classList.add('flash'); setTimeout(() => g.classList.remove('flash'), 1400); } },
+  'eq-mv': el => eqMove(el.dataset.k, num(el.dataset.i), num(el.dataset.d)),
+  /* wacana */
+  'bk-tab': el => { KB.tab = el.dataset.t; if (cache.bk) { adminBody(bankShell(cache.bk.data.questions)); paintBank(); } },
+  'wc-show': el => { KB.tab = 'soal'; KB.w = el.dataset.id; KB.n = 50; adminBody(bankShell(cache.bk.data.questions)); paintBank(); },
+  'wc-add': () => go('a-bq', { id: '', wcNew: '1' }),
+  'wc-addq': el => go('a-bq', { id: '', wc: el.dataset.id }),
+  'wc-open': el => go('a-bq', { id: el.dataset.q || '', wc: el.dataset.id, wcEdit: '1' }),
+  'wc-del': el => run(el, () => wcDelete(el.dataset.id)),
+  'wc-new': () => { syncWed(); QE.wed = { id: '', judul: wcSuggest(QE.wl), isi: '' }; QE.autoWc = false; QE.dirty = true; paintWc(); paintPreview(); const t = $('#qe-wc-isi'); if (t) t.focus(); },
+  'wc-edit': () => { const w = wcFind(QE.wl, QE.wid); if (!w) return; QE.wed = { id: w.id, judul: w.judul, isi: w.isi }; QE.autoWc = false; paintWc(); paintPreview(); const t = $('#qe-wc-isi'); if (t) t.focus(); },
+  'wc-cancel': () => { QE.wed = null; paintWc(); paintPreview(); },
+  'wc-save': el => run(el, () => wcSaveInline(false))
 };
 
 async function refreshCodes() {
@@ -2536,6 +2847,7 @@ document.addEventListener('click', ev => {
 /* Enter pada input bertanda data-enter */
 document.addEventListener('keydown', ev => {
   if (ev.key === 'Escape' && $('#modal').classList.contains('open')) { closeModal(); return; }
+  if (ev.key === 'Escape' && $('#pvx.open')) { pvClose(); return; }
   if (ev.key !== 'Enter' || ev.isComposing) return;
   const el = ev.target.closest && ev.target.closest('[data-enter]');
   if (el && ACT[el.dataset.enter]) { ev.preventDefault(); ACT[el.dataset.enter]($('[data-act="' + el.dataset.enter + '"]') || el, ev); }
@@ -2571,17 +2883,18 @@ document.addEventListener('input', ev => {
   else if (id === 'bc-spp' || (t.classList && t.classList.contains('bx-n'))) { bcTotal(); beTotal(); }
   else if (t.dataset && t.dataset.bind === 'at-note') { const r = AT.rows[num(t.dataset.i)]; if (r) r.catatan = t.value; }
   else if (/^qe-s-\d+$/.test(id) && QE.st[num(id.slice(5))]) { QE.st[num(id.slice(5))].t = t.value; QE.dirty = true; paintPreview(); }
+  else if (id === 'qe-wc-isi' || id === 'qe-wc-nama') { syncWed(); QE.dirty = true; paintPreview(); }
   else if (id.indexOf('qe-') === 0 && $('#qe-teks')) { QE.dirty = true; paintPreview(); }
   if (t.classList && t.classList.contains('err')) t.classList.remove('err');
 });
-document.addEventListener('focusin', ev => { const id = ev.target.id || ''; if (/^qe-(wacana|teks|pemb|o[A-E])$/.test(id)) QE.focus = id; });
+document.addEventListener('focusin', ev => { const id = ev.target.id || ''; if (/^qe-(wc-isi|teks|pemb|o[A-E])$/.test(id)) QE.focus = id; });
 document.addEventListener('change', ev => {
   const t = ev.target, id = t.id || '';
   if (id === 'cd-size') { PY.size = num(t.value) || 15; PY.page = 1; paintPay(); }
   else if (id === 'rs-tm' || id === 'bp-tm') trfSync();
   else if (id === 'kp-y') { KP.y = t.value; }
-  else if (/^bk-[jtk]$/.test(id)) { KB[id.slice(3)] = t.value; KB.n = 50; paintBank(); }
-  else if (/^bp-[jtk]$/.test(id)) { BP[id.slice(3)] = t.value; BP.n = 40; paintPick(); }
+  else if (/^bk-[jtkw]$/.test(id)) { KB[id.slice(3)] = t.value; KB.n = 50; paintBank(); }
+  else if (/^bp-[jtkw]$/.test(id)) { BP[id.slice(3)] = t.value; BP.n = 40; paintPick(); }
   else if (id === 'xf-k' || id === 'xf-a') { (S.xf || (S.xf = {}))[id === 'xf-k' ? 'kelas' : 'akses'] = t.value; if (cache.xlist) adminBody(examsAdminHtml(cache.xlist.data)); }
   else if (id === 'ex-sort') { S.f.sort = t.value; refreshExGrid(); }
   else if (id === 'sf-j') { SF.j = t.value; paintStudents(); }
@@ -2594,7 +2907,8 @@ document.addEventListener('change', ev => {
   else if (id === 'rc-b') { if (t.value) { AT.bulan = t.value; loadRecap(); } }
   else if (id === 'st-j') { $('#st-k').innerHTML = kelasOpts(t.value, ''); $('#st-pw').classList.toggle('hide', t.value !== 'SMA'); if (t.value !== 'SMA') $('#st-pr').value = ''; }
   else if (id === 'ex-t') { $('#ex-prw').classList.toggle('hide', t.value.split('|')[1] !== 'SMA'); }
-  else if (id === 'ex-a') { const w = $('#ex-hw'); if (w) w.style.display = t.value === 'berbayar' ? '' : 'none'; }
+  else if (id === 'ex-a') { const w = $('#ex-hw'); if (w) w.style.display = t.value === 'berbayar' ? '' : 'none'; const h = $('#ex-ah'); if (h) h.textContent = AKSES_HINT[t.value] || ''; }
+  else if (id === 'qe-wc') { QE.wid = t.value; QE.autoWc = false; QE.dirty = true; paintWc(); paintPreview(); }
   else if (id === 'qe-tipe') { QE.tipe = t.value === 'bs' ? 'bs' : (t.value === 'ganda' ? 'ganda' : 'tunggal'); if (QE.tipe === 'bs' && !QE.st.length) QE.st = [{ t: '', k: '' }, { t: '', k: '' }, { t: '', k: '' }]; if (QE.tipe === 'tunggal' && QE.keys.length > 1) QE.keys = [QE.keys[0]]; QE.dirty = true; paintQE(); }
   else if (id === 'bc-dk-t' || id === 'be-dk-t') { bcTotal(); beTotal(); }
   else if (id === 'bc-b-m' || id === 'bc-b-y') { const l = $('#bc-b-lbl'); if (l) l.textContent = monthLabel(getMonth('bc-b')); }
@@ -2605,7 +2919,7 @@ document.addEventListener('change', ev => {
   }
 });
 /* peringatan bila menutup tab saat ujian berlangsung */
-window.addEventListener('beforeunload', ev => { if ((C && !C.finishing && S.route === 'exam') || (QE.dirty && S.route === 'a-bq')) { ev.preventDefault(); ev.returnValue = ''; } });
+window.addEventListener('beforeunload', ev => { if ((C && !C.finishing && !C.preview && S.route === 'exam') || (QE.dirty && S.route === 'a-bq')) { ev.preventDefault(); ev.returnValue = ''; } });
 window.addEventListener('online', () => { if (C && C.dirty) flushSave(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden && C && C.dirty) flushSave(); else resync(false); });
 
@@ -2613,7 +2927,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden && C &
 let lastSync = Date.now();
 /** Muat ulang data halaman yang sedang dibuka (tampilan lama tetap tampil, diganti hanya bila data berubah). */
 function resync(force) {
-  if (document.hidden || !S.route) return;
+  if (PVM || document.hidden || !S.route) return;
   const now = Date.now(); if (!force && now - lastSync < 3000) return; lastSync = now;
   if (['exam', 'login', 'a-acc', 'a-bq', 'a-home'].indexOf(S.route) > -1 || $('#modal').classList.contains('open')) return; /* halaman editor tidak pernah digambar ulang otomatis */
   if (QE.dirty && S.route === 'a-q') return;
@@ -2644,6 +2958,7 @@ function prefetch() {
 
 /* ---------- boot ---------- */
 async function boot() {
+  if (PVM) { const t = ls.get('pf_theme'); applyTheme(t || 'light'); $('#loadbar').classList.remove('on'); bootPreview(); return; }
   warmServer();
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { /* abaikan */ });
   ['pf_nama', 'pf_wa', 'pf_pay'].forEach(k => ls.del(k)); /* hapus riwayat isian lama */

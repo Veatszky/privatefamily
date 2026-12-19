@@ -531,16 +531,25 @@ html:has(body.print-card){background:#fff!important}
 @media screen{.kp-fill{outline:1px dashed #cbd5e1}.kp-fill tr.on td,.kp-fill tr.on td *{color:#1a2233!important}.kp-fill tr.on td:nth-child(-n+2){color:#94a3b8!important}.kp-fill tr.on td.kp-pf{color:transparent!important}}
 
 /* ---------- soal dengan wacana: dua kolom (kiri wacana, kanan pertanyaan + opsi) ---------- */
-.q-split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px;align-items:start;margin:14px 0}
-.q-pass,.q-ask{min-width:0;max-height:68vh;overflow:auto;overscroll-behavior:contain;padding:6px 18px 14px;border:1px solid var(--border);border-radius:16px;background:transparent}
-.q-pass{background:rgba(37,99,235,.045)}
+.q-split{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:24px;align-items:start;margin:14px 0}
+.q-pass{position:relative;min-width:0;max-height:max(340px,calc(100vh - 300px));overflow:auto;overscroll-behavior:contain;padding:0 20px 0;border:1px solid var(--border);border-radius:14px;background:var(--card-solid);scrollbar-width:thin}
+.q-ask{min-width:0;max-height:max(340px,calc(100vh - 300px));overflow:auto;overscroll-behavior:contain;padding:2px 4px 8px}
 .q-pass:focus-visible{outline:2px solid var(--pri,#2563eb);outline-offset:2px}
-.q-passh{position:sticky;top:0;z-index:1;display:flex;gap:6px;align-items:center;padding:10px 0 6px;font-size:12px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--pri,#2563eb);background:inherit}
-.q-pass .q-text,.q-ask .q-text{margin:10px 0}
-.q-split.sm .q-pass,.q-split.sm .q-ask{max-height:360px;padding:4px 12px 10px}
+.q-passh{position:sticky;top:0;z-index:2;display:flex;gap:8px;align-items:center;margin:0 -20px;padding:12px 20px 10px;font-size:calc(15px*var(--qs,1));font-weight:800;color:var(--text);background:var(--card-solid);border-bottom:1px solid var(--border)}
+.q-passh .ms{color:var(--pri,#2563eb)}
+.q-pass .q-text{margin:12px 0 14px;line-height:1.75}
+.q-ask .q-text{margin:0 0 14px}
+.q-more{position:sticky;bottom:0;z-index:2;display:none;justify-content:center;align-items:center;gap:4px;margin:0 -20px;padding:22px 0 8px;font-size:12px;font-weight:700;color:var(--pri,#2563eb);background:linear-gradient(to bottom,transparent,var(--card-solid) 55%);pointer-events:none}
+.q-pass.has-more .q-more{display:flex}
+.q-split.sm{grid-template-columns:minmax(0,1fr);gap:12px}
+.q-split.sm .q-pass{max-height:260px;padding:0 14px}
+.q-split.sm .q-passh{margin:0 -14px;padding:10px 14px 8px;font-size:13px}
+.q-split.sm .q-more{margin:0 -14px}
+.q-split.sm .q-ask{max-height:none;overflow:visible;padding:0}
 @media (max-width:900px){
   .q-split{grid-template-columns:minmax(0,1fr);gap:14px}
-  .q-pass{max-height:42vh}.q-ask{max-height:none;overflow:visible;border:0;background:none;padding:0}
+  .q-pass{max-height:45vh;padding:0 14px}.q-passh{margin:0 -14px;padding:10px 14px 8px}.q-more{margin:0 -14px}
+  .q-ask{max-height:none;overflow:visible;padding:0}
 }
 
 /* ---------- CBT: daftar soal sebagai panel navigasi (tersembunyi, dibuka lewat tombol "Daftar Soal") ---------- */
@@ -553,67 +562,140 @@ html:has(body.print-card){background:#fff!important}
 .fab-map{display:none!important}
 @media (prefers-reduced-motion:reduce){.cbt-g .map-card.sheet,.map-bk{transition:none}}
 
-/* ===== Navigasi publik di HP/tablet (v2.3.2) ===== */
-#nav{z-index:50}
-.nav-wrap{position:relative}
-.mmenu .mm-sep{height:1px;margin:6px 8px;background:rgba(148,163,184,.28)}
-.mmenu button{display:flex;align-items:center;gap:12px}
-.mmenu button.on{background:var(--tint2);color:var(--pri)}
-.mmenu button .ms,.mmenu button .material-symbols-rounded{flex:none;color:var(--pri)}
-@media (max-width:900px){
-  .mmenu{position:absolute;left:24px;right:24px;top:calc(100% + 8px);z-index:60;margin:0;background:var(--card-solid);box-shadow:var(--shadow)}
+/* ===== Panduan singkat (admin) ===== */
+.guide{margin-bottom:16px;padding:0;overflow:hidden}
+.guide summary{list-style:none;display:flex;align-items:center;gap:10px;padding:14px 20px;cursor:pointer;user-select:none}
+.guide summary::-webkit-details-marker{display:none}
+.guide summary .gd-i{color:var(--teal-d);font-size:22px}
+.guide summary .gd-h{margin-left:auto}
+.guide summary .gd-c{color:var(--muted);transition:transform .2s}
+.guide[open] summary .gd-c{transform:rotate(180deg)}
+.gd-steps{margin:0;padding:0 24px 18px 46px;display:grid;gap:8px;font-size:13px;line-height:1.6}
+.gd-steps li::marker{color:var(--pri);font-weight:800}
+/* ===== Tombol aksi berlabel ===== */
+.ex-acts{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.ex-sep{width:1px;height:22px;background:var(--border);margin:0 4px}
+.tbl tr.ex-main td{border-bottom:0;padding-bottom:6px}
+.tbl tr.ex-act td{padding-top:0}
+.tbl tr.ex-act:hover td,.tbl tr.ex-main:hover td{background:transparent}
+.btn.xs-b{height:30px;padding:0 10px;font-size:12px;gap:4px;font-weight:600;color:var(--muted)}
+.btn.xs-b:hover{color:var(--pri-d)}
+.btn.danger-t,.btn.xs-b.danger-t{color:var(--r-tx)}
+.btn.danger-t:hover{background:var(--r-bg);color:var(--r-tx)}
+.lbl-acts{gap:6px}
+.icon-btn.sm{width:32px;height:32px;border-radius:10px}
+.icon-btn:disabled{opacity:.3;cursor:not-allowed;background:transparent}
+/* ===== Wacana bersama ===== */
+.wc-chip .ms{font-size:14px}
+.wc-view{margin-top:12px;padding:12px 14px;border:1px solid var(--border);border-radius:14px;background:rgba(20,184,166,.05)}
+.wc-body{max-height:240px;overflow:auto;font-size:14px;line-height:1.7}
+.wc-ed{margin-top:4px;padding:14px;border:1.5px dashed var(--teal);border-radius:16px;background:rgba(20,184,166,.04)}
+.wc-ed textarea.inp{height:auto;min-height:150px;padding:12px 14px;line-height:1.6}
+.wc-grp{margin:10px 0;border:1px solid var(--border);border-left:4px solid var(--teal);border-radius:16px;background:rgba(20,184,166,.04);overflow:hidden}
+.wc-grp-h{display:flex;align-items:center;gap:10px;padding:12px 12px 10px;border-bottom:1px dashed var(--border)}
+.wc-snip{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
+.wc-grp .eq-row{padding-left:14px;border-bottom:1px solid var(--border)}
+.wc-grp .eq-row:last-child{border-bottom:0}
+.eq-row{display:flex;gap:12px;align-items:flex-start;padding:12px 4px;border-bottom:1px solid var(--line,var(--border))}
+.eq-no{min-width:34px;justify-content:center}
+.mv{display:inline-flex;gap:2px;flex:none}
+.qmap button{position:relative}
+.qmap button.wc::before{content:'';position:absolute;left:9px;right:9px;bottom:4px;height:3px;border-radius:3px;background:var(--teal)}
+.dot.wcl{width:14px;height:4px;border-radius:3px;background:var(--teal)}
+/* ===== Pratinjau ujian (admin) ===== */
+#pvx{position:fixed;inset:0;z-index:250;display:none;flex-direction:column;background:var(--card-solid)}
+#pvx.open{display:flex}
+.pvx-bar{display:flex;align-items:center;justify-content:space-between;gap:10px 16px;flex-wrap:wrap;padding:10px 16px;border-bottom:1px solid var(--border);background:var(--card-solid)}
+.pvx-t{display:flex;align-items:center;gap:10px;min-width:0;flex:1 1 260px}
+.pvx-t b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pvx-dev button{display:inline-flex;align-items:center;gap:4px}
+.pvx-dev button.on{background:var(--pri);color:#fff}
+.pvx-note{display:flex;gap:8px;align-items:flex-start;padding:8px 16px;font-size:12px;color:var(--muted);background:var(--tint2);border-bottom:1px solid var(--border)}
+.pvx-note .ms{color:var(--pri);flex:none}
+.pvx-stage{flex:1;min-height:0;display:flex;justify-content:center;align-items:flex-start;padding:14px;background:#1E293B;overflow:auto}
+.pvx-frame{width:100%;height:100%;max-width:100%;background:#fff;border-radius:12px;overflow:hidden;box-shadow:0 20px 50px rgba(0,0,0,.35);transition:width .25s,height .25s;flex:none}
+.pvx-frame.tablet{width:820px;height:min(1180px,100%)}
+.pvx-frame.hp{width:390px;height:min(844px,100%);border-radius:30px;border:10px solid #0B1220}
+.pvx-frame iframe{width:100%;height:100%;border:0;display:block;background:#fff}
+@media (max-width:640px){.pvx-note{display:none}.pvx-stage{padding:6px}.pvx-frame.hp{border-width:4px;border-radius:18px}}
+
+/* Tampilan HP: label hasil tidak keluar kotak, rumus panjang muat, menu atas tidak tertutup */
+.opt .t{min-width:0;overflow-wrap:anywhere}
+.opt-tags{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end;flex:none}
+.sol{overflow-wrap:anywhere;min-width:0}
+@media (max-width:560px){
+  .opt:has(.opt-tags){flex-wrap:wrap;row-gap:8px}
+  .opt-tags{flex-basis:100%;justify-content:flex-start;padding-left:50px}
+  .nav{padding:8px 8px 8px 12px;gap:6px}
+  .nav .logo{min-width:0;font-size:16px;gap:8px}
+  .nav .logo span:last-child{overflow:hidden;text-overflow:ellipsis}
+  .nav .logo .tile{width:32px;height:32px;flex:none}
+  .nav-r{gap:4px;flex:none}
+  .nav-login{padding:8px 14px}
+  .hide-xs{display:none}
+  .sol{padding:14px 12px}
 }
+.rv-navb .btn{min-width:0}
+@media (max-width:560px){.rv-navb .btn{flex:1;justify-content:center;padding:10px 8px}}
+
+/* peta wacana (Atur soal ujian) */
+.wc-map{margin:0 0 14px;padding:12px 14px;border:1px solid var(--border);border-radius:14px;background:var(--t-bg)}
+.wc-map.empty{display:flex;gap:8px;align-items:flex-start;font-size:13px;color:var(--muted);background:transparent;border-style:dashed}
+.wc-map-h{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px;color:var(--t-tx)}
+.wc-map-h .xs{margin-left:auto}
+.wc-map-l{display:flex;flex-wrap:wrap;gap:8px}
+.wc-map-i{display:inline-flex;flex-direction:column;align-items:flex-start;gap:1px;padding:8px 14px;border-radius:12px;border:1px solid var(--teal);background:var(--card-solid);color:var(--text);font:inherit;font-size:13px;cursor:pointer;text-align:left;transition:all .15s}
+.wc-map-i span{font-size:12px;color:var(--muted)}
+.wc-map-i:hover{transform:translateY(-1px);box-shadow:var(--shadow)}
+.wc-grp{scroll-margin-top:90px;transition:box-shadow .3s}
+.wc-grp.flash{box-shadow:0 0 0 3px var(--teal)}
+/* kartu wacana (Bank Soal > tab Wacana) */
+.wc-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px}
+.wc-card{display:flex;flex-direction:column;gap:10px;padding:16px;border:1px solid var(--border);border-radius:16px;background:var(--card-solid);min-width:0}
+.wc-card-h{display:flex;gap:12px;align-items:flex-start}
+.wc-card-h .tile{width:40px;height:40px;border-radius:12px;flex:none}
+.wc-card-b{flex:1;color:var(--muted);line-height:1.6;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.wc-card-f{display:flex;flex-wrap:wrap;gap:6px;padding-top:10px;border-top:1px solid var(--border)}
+@media (max-width:560px){.wc-cards{grid-template-columns:minmax(0,1fr)}.wc-map-h .xs{margin-left:0;width:100%}}
+
+/* HP: tabel jadi kartu (tidak ada kolom yang terpotong / perlu digeser) */
 @media (max-width:640px){
-  .nav{padding:8px 10px;gap:8px}
-  .nav .logo{min-width:0;flex:1 1 auto;gap:8px;font-size:16px}
-  .nav .logo .tile{width:34px;height:34px;flex:none}
-  .nav .logo span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
-  .nav-r:not(.nav-user){flex:none;gap:6px}
-  .nav-r:not(.nav-user) > .icon-btn[data-act="theme"]{display:none}
-  .nav-r:not(.nav-user) .btn.s{padding:9px 14px;white-space:nowrap}
-  .mmenu{left:12px;right:12px}
+  table.tbl.tbl-m{display:block;width:100%;min-width:0;border-collapse:separate;border-spacing:0}
+  .tbl.tbl-m thead{display:none}
+  .tbl.tbl-m tbody,.tbl.tbl-m tr{display:block}
+  .tbl.tbl-m tr{margin:0 0 12px;padding:6px 14px;border:1px solid var(--border);border-radius:16px;background:var(--card-solid)}
+  .tbl.tbl-m td{display:block;position:relative;padding:9px 0;border-bottom:1px dashed var(--border);text-align:left;max-width:none!important;min-width:0;width:auto!important;white-space:normal;overflow-wrap:anywhere}
+  .tbl.tbl-m td[data-label]{padding-left:38%;text-align:right}
+  .tbl.tbl-m td[data-label]>*{margin-left:auto}
+  .tbl.tbl-m td:last-child{border-bottom:0}
+  .tbl.tbl-m td[data-label]::before{content:attr(data-label);position:absolute;left:0;top:11px;width:35%;text-align:left;font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--muted);white-space:normal}
+  .tbl.tbl-m td .row,.tbl.tbl-m td .acts{justify-content:flex-end;flex-wrap:wrap}
+  .tbl.tbl-m td:not([data-label]) .row,.tbl.tbl-m td:not([data-label]) .acts{justify-content:flex-start}
+  .tbl.tbl-m td.td-empty{display:none}
+  .tbl.tbl-m tr.ex-main{margin-bottom:0;border-bottom:0;border-radius:16px 16px 0 0}
+  .tbl.tbl-m tr.ex-act{margin-top:0;border-top:1px dashed var(--border);border-radius:0 0 16px 16px;padding-top:4px}
+  .tbl.tbl-m tr.ex-act td{padding:8px 0}
+  .tbl.tbl-m tr.ex-act .ex-acts{flex-wrap:wrap}
+  .page-h>.row{width:100%}
+  .page-h>.row>.btn-pri{order:-1}
 }
-
-/* Persamaan panjang (KaTeX) di soal, opsi, dan pembahasan (v2.3.3)
-   - kotak persamaan dibatasi selebar induknya lalu bisa digeser ke samping
-   - bayangan di tepi kanan/kiri + scrollbar tipis menandakan masih ada isi */
-.q-text,.sol,.sol>div,.opt .t,.rv,.rv-pr,#rv-card,.q-card,.q-pass,.q-ask{min-width:0;max-width:100%}
-.katex-display{display:block;max-width:100%;min-width:0;margin:.8em 0;padding:6px 2px 10px;overflow-x:auto;overflow-y:hidden;
-  -webkit-overflow-scrolling:touch;overscroll-behavior-x:contain;touch-action:pan-x pan-y;scrollbar-width:thin;scrollbar-color:var(--pri) transparent;
-  background:
-    linear-gradient(to right,var(--card-solid) 30%,rgba(255,255,255,0)) left center/28px 100% no-repeat local,
-    linear-gradient(to left,var(--card-solid) 30%,rgba(255,255,255,0)) right center/28px 100% no-repeat local,
-    radial-gradient(farthest-side at 0 50%,rgba(15,23,42,.22),rgba(0,0,0,0)) left center/10px 100% no-repeat scroll,
-    radial-gradient(farthest-side at 100% 50%,rgba(15,23,42,.22),rgba(0,0,0,0)) right center/10px 100% no-repeat scroll}
-.katex-display::-webkit-scrollbar{height:6px}
-.katex-display::-webkit-scrollbar-thumb{background:var(--pri);border-radius:6px}
-.katex-display::-webkit-scrollbar-track{background:transparent}
-.katex-display>.katex{display:block;width:max-content;min-width:100%;text-align:center}
-.sol .katex-display{background:
-    linear-gradient(to right,var(--t-bg) 30%,rgba(255,255,255,0)) left center/28px 100% no-repeat local,
-    linear-gradient(to left,var(--t-bg) 30%,rgba(255,255,255,0)) right center/28px 100% no-repeat local,
-    radial-gradient(farthest-side at 0 50%,rgba(15,23,42,.22),rgba(0,0,0,0)) left center/10px 100% no-repeat scroll,
-    radial-gradient(farthest-side at 100% 50%,rgba(15,23,42,.22),rgba(0,0,0,0)) right center/10px 100% no-repeat scroll}
-@media (max-width:640px){.sol .katex,.q-text .katex,.opt .katex{font-size:1em}.sol{padding:14px}}
-
-/* Pilihan jawaban: label 'Kunci' / 'Jawaban Anda' turun ke baris bawah bila sempit (v2.3.3) */
-.opt{flex-wrap:wrap;row-gap:8px;box-sizing:border-box;overflow:hidden}
-.opt .t{flex:1 1 40%;min-width:0;overflow-wrap:anywhere}
-.opt .chip{flex:none;white-space:nowrap;max-width:100%}
-@media (max-width:480px){.opt{gap:10px;padding:12px}.opt .chip{margin-left:46px}}
-.katex-display>.katex{font-size:inherit}
-
-/* Judul "WACANA" saat teks wacana di-scroll: latar buram penuh agar tidak menimpa teks (v2.3.4) */
-.q-pass{background:color-mix(in srgb,var(--pri,#2563eb) 5%,var(--card-solid,#fff))}
-.q-passh{background:color-mix(in srgb,var(--pri,#2563eb) 5%,var(--card-solid,#fff));z-index:3;margin:0 -18px;padding:10px 18px 8px;border-bottom:1px solid var(--border)}
-.q-split.sm .q-passh{margin:0 -12px;padding:8px 12px 6px}
-.q-pass .q-text{position:relative;z-index:1}
-.q-pass,.q-split.sm .q-pass{padding-top:0}.q-passh{top:0}
-
-/* Tombol Sebelumnya / Tandai ragu / Selanjutnya: satu baris sejajar di HP (v2.3.5) */
-@media (max-width:640px){
-  .q-actions{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px!important;flex-wrap:nowrap}
-  .q-actions .btn{width:100%;min-width:0;justify-content:center;padding:12px 6px;font-size:13.5px;gap:4px;line-height:1.2;text-align:center}
-  .q-actions .btn .ms,.q-actions .btn svg{font-size:18px;flex:none}
+@media (max-width:560px){
+  .eq-row{flex-wrap:wrap;gap:8px 10px}
+  .eq-row>div{flex:1 1 calc(100% - 46px)!important}
+  .eq-row>.mv{margin-left:36px}
+  .eq-row>.icon-btn.danger{margin-left:auto}
+  .wc-grp-h{flex-wrap:wrap}
+  .wc-grp-h>div{flex:1 1 calc(100% - 50px)!important}
+  .wc-grp-h>.mv{margin-left:auto}
+  .wc-grp .eq-row{padding-left:10px;padding-right:8px}
 }
-@media (max-width:380px){.q-actions .btn{font-size:12.5px;padding:11px 4px}.q-actions .btn .ms{display:none}}
+@media (max-width:560px){.ex-sep{display:none}}
+/* HP: bilah atas ujian cukup satu baris tombol */
+@media (max-width:560px){
+  .cbt-top{gap:8px;padding:8px 12px}
+  .cbt-top>.row:last-child{width:100%;flex-wrap:nowrap;justify-content:space-between;gap:6px}
+  .cbt-top .save-ind>span{display:none}
+  .cbt-top .timer{font-size:16px;padding:6px 12px;gap:4px}
+  .cbt-top .btn.s{padding:8px 12px}
+  .q-card .seg-s{margin-left:auto}
+}
