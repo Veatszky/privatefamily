@@ -1,6 +1,6 @@
-/* Service worker Private Family (build 202612210030): aset statis saja. */
-const V = 'pf-202612210030';
-const ASET = ['./', 'index.html', 'css/style.css?v=202612210030', 'js/config.js?v=202612210030', 'js/app.js?v=202612210030'];
+/* Service worker Private Family (build 202612210330): aset statis saja. */
+const V = 'pf-202612210330';
+const ASET = ['./', 'index.html', 'css/style.css?v=202612210330', 'js/config.js?v=202612210330', 'js/app.js?v=202612210330'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(V).then(c => c.addAll(ASET)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== V).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener('fetch', e => {

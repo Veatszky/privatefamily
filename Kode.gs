@@ -14,7 +14,7 @@
 const TZ = 'Asia/Jakarta';
 const SESSION_TTL = 21600; // 6 jam (cache progres ujian)
 const TOKEN_TTL_MS = 12 * 3600 * 1000; // masa berlaku token login
-const APP_VERSION = '2.5.0';
+const APP_VERSION = '2.5.1';
 const PUB_CACHE_KEY = 'pf_pub_v1';
 const JENJANG = ['SD', 'SMP', 'SMA', 'SMK'];
 const JENJANG_BANK = ['SD', 'SMP', 'SMA', 'SMK', '4 SD', '5 SD', '6 SD', '7 SMP', '8 SMP', '9 SMP', '10 SMA', '11 SMA', '12 SMA', '10 SMK', '11 SMK', '12 SMK'];
@@ -806,6 +806,55 @@ function saveImage_(base64, name, mime, folderKey) {
   return { fileId: file.getId(), url: 'https://drive.google.com/thumbnail?id=' + file.getId() + '&sz=w1200' };
 }
 
+/** Halaman hosting gambar (bukan berkas gambar) -> unduh gambarnya, simpan ke Drive, kembalikan URL Drive. Gagal = ''. */
+function imgResolve_(url) {
+  const hdr = function (r, k) { const h = r.getHeaders() || {}; const key = Object.keys(h).filter(function (x) { return x.toLowerCase() === k; })[0]; return key ? String(h[key]) : ''; };
+  const get = function (u) { return UrlFetchApp.fetch(u, { muteHttpExceptions: true, followRedirects: true, headers: { 'User-Agent': 'Mozilla/5.0 (compatible; PrivateFamily)', Referer: url } }); };
+  const imgType = function (r) { const ct = hdr(r, 'content-type').split(';')[0].trim().toLowerCase(); return r.getResponseCode() === 200 && /^image\/(png|jpe?g|gif|webp)$/.test(ct) ? ct : ''; };
+  const save = function (r, ct) {
+    const bytes = r.getContent();
+    if (!bytes || !bytes.length || bytes.length > 2200000) return '';
+    return saveImage_(Utilities.base64Encode(bytes), 'gambar', ct, 'UPLOAD_SOAL').url;
+  };
+  const r0 = get(url), c0 = imgType(r0);
+  if (c0) return save(r0, c0);
+  const base = (/^(https?:\/\/[^\/]+)/i.exec(url) || [])[1] || '';
+  const cands = [];
+  ['webp', 'png', 'jpg', 'jpeg'].forEach(function (e) { cands.push(url.replace(/[?#].*$/, '') + '.' + e); });
+  const html = String(r0.getContentText() || '').slice(0, 200000);
+  const re = /<meta[^>]+(?:property|name)=["'](?:og:image(?::secure_url)?|twitter:image)["'][^>]*>|<link[^>]+rel=["']image_src["'][^>]*>/gi;
+  let m;
+  while ((m = re.exec(html))) {
+    const c = /(?:content|href)=["']([^"']+)["']/i.exec(m[0]);
+    if (!c) continue;
+    let u = c[1].replace(/&amp;/g, '&');
+    if (u.indexOf('//') === 0) u = 'https:' + u; else if (u.charAt(0) === '/') u = base + u;
+    if (/^https?:\/\//i.test(u)) cands.push(u);
+  }
+  for (let i = 0; i < cands.length && i < 8; i++) {
+    try { const r = get(cands[i]), c = imgType(r); if (c) { const out = save(r, c); if (out) return out; } } catch (e) { /* coba kandidat berikutnya */ }
+  }
+  return '';
+}
+/** Baris yang hanya berisi URL non-gambar diubah menjadi URL gambar di Drive (maks bud.n per pemanggilan). */
+function imgLines_(text, bud) {
+  const s = String(text || '');
+  if (s.indexOf('http') < 0) return s;
+  return s.split('\n').map(function (ln) {
+    const t = ln.trim();
+    if (bud.n <= 0 || !/^https?:\/\/[^\s<>"']+$/i.test(t)) return ln;
+    if (/\.(png|jpe?g|gif|webp|svg)(\?\S*)?$/i.test(t) || /drive\.google\.com\/(thumbnail|uc)|googleusercontent\.com/i.test(t)) return ln;
+    bud.n--;
+    try { return imgResolve_(t) || ln; } catch (e) { Logger.log('imgResolve: ' + e); return ln; }
+  }).join('\n');
+}
+/** Dipakai editor: ubah URL halaman gambar di sebuah kolom menjadi gambar yang tersimpan di Drive. */
+function imageResolve_(p) {
+  const text = String(p.text || '').slice(0, 4000);
+  const out = imgLines_(text, { n: 4 });
+  return { text: out, berubah: out !== text };
+}
+
 function uploadImage_(p) {
   const key = { poster: 'UPLOAD_POSTER', soal: 'UPLOAD_SOAL', bukti: 'UPLOAD_BUKTI' }[p.kind] || 'UPLOAD_SOAL';
   return saveImage_(p.data, p.name, p.mime, key);
@@ -1363,9 +1412,12 @@ function finishExam_(p) {
 function pembahasanOpen_(p) {
   const kode = str_(p.kode, 30).toUpperCase();
   const kr = readTable_('Kode_Redeem').rows.find(function (r) { return String(r.kode).toUpperCase() === kode; });
-  if (!kr || kr.tipe !== 'pembahasan') throw new Error('Kode pembahasan tidak valid.');
+  if (!kr) throw new Error('Kode pembahasan tidak valid.');
+  const isP = kr.tipe === 'pembahasan';
+  /* kode akses ujian berbayar yang sudah memuat pembahasan juga boleh dipakai di sini */
+  if (!isP && (isPaket_(kr.idUjian) || String(kr.pembahasan) !== 'ya')) throw new Error('Kode ini belum memiliki pembahasan. Beli pembahasan dulu, lalu pakai kode pembahasan yang Anda terima.');
   const ex = byId_(readTable_('Ujian'), kr.idUjian);
-  const ref = String(kr.kodeRef || '').toUpperCase(), wk = waKey_(kr.wa);
+  const ref = isP ? String(kr.kodeRef || '').toUpperCase() : String(kr.kode).toUpperCase(), wk = isP ? waKey_(kr.wa) : '';
   const list = readTable_('Hasil').rows.filter(function (h) {
     if (h.status !== 'selesai' || String(h.idUjian) !== String(ex.id)) return false;
     if (ref && String(h.kodeRedeem || '').toUpperCase() === ref) return true;
@@ -1880,7 +1932,9 @@ function qFields_(p) {
     if (tipe === 'ganda' && keys.length < 2) throw new Error('Tipe jawaban ganda memerlukan minimal 2 kunci.');
   }
   const bobot = num_(p.bobot) > 0 ? num_(p.bobot) : 1;
-  return { tipe: tipe, wacana: String(p.wacana || '').trim().slice(0, 20000), teks: teks, gambar: gambar, opsiA: opsi.A, opsiB: opsi.B, opsiC: opsi.C, opsiD: opsi.D, opsiE: opsi.E, kunci: keys.join(','), bobot: bobot, pembahasan: String(p.pembahasan || '').trim().slice(0, 3000) };
+  const bud = { n: 4 };
+  if (tipe !== 'bs') ['A', 'B', 'C', 'D', 'E'].forEach(function (k) { opsi[k] = imgLines_(opsi[k], bud); });
+  return { tipe: tipe, wacana: imgLines_(String(p.wacana || '').trim().slice(0, 20000), bud), teks: imgLines_(teks, bud), gambar: gambar, opsiA: opsi.A, opsiB: opsi.B, opsiC: opsi.C, opsiD: opsi.D, opsiE: opsi.E, kunci: keys.join(','), bobot: bobot, pembahasan: imgLines_(String(p.pembahasan || '').trim().slice(0, 3000), bud) };
 }
 
 function questionSave_(p) {
@@ -2452,6 +2506,7 @@ const ROUTES = {
   resultsList: ['admin', resultsList_],
   resultDelete: ['admin', resultDelete_],
   uploadImage: ['admin', uploadImage_],
+  imageResolve: ['admin', imageResolve_],
   paymentsList: ['admin', paymentsList_],
   paymentApprove: ['admin', paymentApprove_],
   paymentReject: ['admin', paymentReject_],

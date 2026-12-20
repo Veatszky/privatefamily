@@ -2982,6 +2982,16 @@ document.addEventListener('submit', ev => {
 const exSearch = debounce(() => refreshExGrid(), 150);
 const stuPaint = debounce(() => paintStudents(), 120);
 const billPaint = debounce(() => paintBilling(), 120);
+/** URL halaman hosting gambar (bukan berkas gambar) di kolom editor: minta server mengunduhnya ke Drive, lalu ganti barisnya. */
+function resolveImgField(t) {
+  const need = String(t.value || '').split('\n').some(l => { const x = l.trim(); return /^https?:\/\/[^\s<>"']+$/i.test(x) && !isImgUrl(x); });
+  if (!need) return;
+  const orig = t.value;
+  api('imageResolve', { text: orig }).then(d => {
+    if (!d || !d.berubah || t.value !== orig) { if (d && !d.berubah) toast('Tautan tidak berisi gambar yang bisa diambil. Gunakan tautan langsung ke berkas gambar (.jpg/.png) atau tombol Sisipkan gambar.', 'info'); return; }
+    t.value = d.text; QE.dirty = true; paintPreview(); toast('Gambar dari tautan sudah disimpan dan tampil di pratinjau.', 'success');
+  }).catch(e => toast(e.message || 'Gagal memproses tautan gambar.', 'error'));
+}
 const kpPaintD = debounce(() => paintCards(), 120);
 const bkPaintD = debounce(() => paintBank(), 120);
 const bpPaintD = debounce(() => paintPick(), 120);
@@ -3015,6 +3025,7 @@ document.addEventListener('change', ev => {
     api('configSave', { values: { POSTER_DETIK: v } }).then(() => { if (cache.cfg && cache.cfg.data) cache.cfg.data.POSTER_DETIK = v; if (S.pub && S.pub.cfg) S.pub.cfg.POSTER_DETIK = v; bust('pub'); ls.del('pf_pub'); toast('Slideshow poster: ganti setiap ' + v + ' detik.', 'success'); }).catch(e => toast(e.message, 'error'));
   }
   else if (id === 'rs-tm' || id === 'bp-tm') trfSync();
+  else if (/^qe-(teks|pemb|o[A-E]|wc-isi)$/.test(id)) resolveImgField(t);
   else if (id === 'kp-y') { KP.y = t.value; }
   else if (/^bk-[jtkw]$/.test(id)) { KB[id.slice(3)] = t.value; KB.n = 50; paintBank(); }
   else if (/^bp-[jtkw]$/.test(id)) { BP[id.slice(3)] = t.value; BP.n = 40; paintPick(); }
