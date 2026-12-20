@@ -724,3 +724,22 @@ img.qtry{min-height:0}
 .nav .logo{white-space:nowrap;flex:none}
 @media (max-width:1100px){.nav-links button{padding:8px 9px;font-size:14px}.nav{padding-left:12px}}
 @media (max-width:1000px){.nav-links,.nav-r .hide-m{display:none}.burger{display:inline-flex}}
+
+/* ---- testimoni slideshow (>= 7 testimoni) ---- */
+.tcar-wrap{position:relative}
+.tcar{display:flex;gap:16px;overflow-x:auto;scroll-snap-type:x proximity;scrollbar-width:none;padding:4px 0 10px}
+.tcar::-webkit-scrollbar{display:none}
+.tcar>.testi{flex:0 0 calc((100% - 32px)/3);scroll-snap-align:start;min-width:0}
+@media (max-width:899px){.tcar>.testi{flex-basis:calc((100% - 16px)/2)}}
+@media (max-width:599px){.tcar>.testi{flex-basis:100%}}
+.tcar-wrap .car-btn{top:calc(50% - 22px)}
+.tcar-wrap .car-btn.l{left:-6px}.tcar-wrap .car-btn.r{right:-6px}
+@media (max-width:640px){.tcar-wrap .car-btn.l{left:2px}.tcar-wrap .car-btn.r{right:2px}}
+/* ---- pager Bank Soal ---- */
+.pager-wrap{display:flex;justify-content:center;margin-top:14px}
+.pager{display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:center}
+.pg-b{min-width:38px;height:38px;padding:0 10px;border-radius:12px;border:1px solid var(--border);background:var(--card-solid);color:var(--text);font:inherit;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;justify-content:center}
+.pg-b:hover:not(:disabled){border-color:var(--pri);color:var(--pri)}
+.pg-b.on{background:var(--pri);border-color:var(--pri);color:#fff}
+.pg-b:disabled{opacity:.4;cursor:not-allowed}
+.pg-gap{color:var(--muted);padding:0 2px}

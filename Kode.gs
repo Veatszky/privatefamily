@@ -14,7 +14,7 @@
 const TZ = 'Asia/Jakarta';
 const SESSION_TTL = 21600; // 6 jam (cache progres ujian)
 const TOKEN_TTL_MS = 12 * 3600 * 1000; // masa berlaku token login
-const APP_VERSION = '2.5.1';
+const APP_VERSION = '2.6.0';
 const PUB_CACHE_KEY = 'pf_pub_v1';
 const JENJANG = ['SD', 'SMP', 'SMA', 'SMK'];
 const JENJANG_BANK = ['SD', 'SMP', 'SMA', 'SMK', '4 SD', '5 SD', '6 SD', '7 SMP', '8 SMP', '9 SMP', '10 SMA', '11 SMA', '12 SMA', '10 SMK', '11 SMK', '12 SMK'];
@@ -745,7 +745,7 @@ function publicData_() {
   const testimoni = readTable_('Testimoni').rows
     .filter(function (r) { return testiStatus_(r) === 'tampil'; })
     .sort(function (a, b) { return String(b.createdAt).localeCompare(String(a.createdAt)); })
-    .slice(0, 12).map(function (r) { return { nama: r.nama, kelas: r.kelas, isi: r.isi, bintang: num_(r.bintang) }; });
+    .slice(0, 30).map(function (r) { return { nama: r.nama, kelas: r.kelas, isi: r.isi, bintang: num_(r.bintang) }; });
   const data = { cfg: cfg, content: content, exams: exams, testimoni: testimoni, paket: paketPub_(exams) };
   cachePut_(PUB_CACHE_KEY, data, 300);
   return data;
@@ -2314,7 +2314,7 @@ function codeGenerate_(p) {
 // ============================================================
 
 const CONTENT_TYPES = ['hero', 'fitur', 'tentang', 'statistik', 'program', 'pengumuman', 'poster'];
-const CONFIG_KEYS = ['APP_NAME', 'TAGLINE', 'WA_ADMIN', 'EMAIL', 'JAM_LAYANAN', 'BANK_INFO', 'KOTA', 'ALAMAT', 'MAP_URL', 'POSTER_DETIK'];
+const CONFIG_KEYS = ['APP_NAME', 'TAGLINE', 'WA_ADMIN', 'EMAIL', 'JAM_LAYANAN', 'BANK_INFO', 'KOTA', 'ALAMAT', 'MAP_URL', 'POSTER_DETIK', 'TESTI_DETIK'];
 
 function contentList_() {
   return readTable_('Konten_Beranda').rows.map(function (r) { return { id: r.id, tipe: r.tipe, judul: r.judul, isi: r.isi, ekstra: r.ekstra, gambar: r.gambar, ukuran: ukuran_(r.ukuran), urutan: num_(r.urutan), aktif: r.aktif }; })

@@ -416,6 +416,39 @@ setInterval(() => {
 }, 250);
 document.addEventListener('scroll', e => { if (e.target && e.target.id === 'car') carDots(); }, true);
 const cfgv = k => (S.pub && S.pub.cfg && S.pub.cfg[k]) || '';
+/* Slideshow testimoni: aktif otomatis bila ada 7 testimoni atau lebih. Ganti halaman tiap TESTI_DETIK (2-10 detik), bisa dijeda. */
+const TC = { paused: false, t: Date.now() };
+const tcSec = () => Math.min(10, Math.max(2, parseInt(cfgv('TESTI_DETIK'), 10) || 5));
+const tcPer = () => window.innerWidth >= 900 ? 3 : (window.innerWidth >= 600 ? 2 : 1);
+const tcPages = c => Math.max(1, Math.ceil(c.children.length / tcPer()));
+const tcStride = c => c.clientWidth + 16;
+function tcIdx(c) { const n = tcPages(c); if (c.scrollLeft >= c.scrollWidth - c.clientWidth - 2) return n - 1; return Math.min(n - 1, Math.round(c.scrollLeft / Math.max(1, tcStride(c)))); }
+function tcGo(i) {
+  const c = document.getElementById('tcar'); if (!c) return;
+  const n = tcPages(c); if (n < 2) return;
+  i = (i + n) % n; TC.t = Date.now();
+  c.scrollTo({ left: i === n - 1 ? c.scrollWidth - c.clientWidth : i * tcStride(c), behavior: 'smooth' });
+}
+function tcSync() {
+  const c = document.getElementById('tcar'), d = document.getElementById('tcar-dots'), k = document.getElementById('tcar-cnt'); if (!c || !d) return;
+  const n = tcPages(c), i = tcIdx(c);
+  if (d.dataset.n !== String(n)) { d.dataset.n = String(n); d.innerHTML = n <= 12 ? Array.from({ length: n }, (_, j) => '<button type="button" data-act="tcar-go" data-i="' + j + '" aria-label="Halaman ' + (j + 1) + '"></button>').join('') : ''; }
+  [...d.children].forEach((b, j) => b.classList.toggle('on', j === i));
+  if (k) k.textContent = (i + 1) + ' / ' + n;
+}
+function tcPaint() {
+  const b = document.getElementById('tcar-pp'); if (!b) return;
+  b.innerHTML = ico(TC.paused ? 'play_arrow' : 'pause', 'sm') + '<span>' + (TC.paused ? 'Lanjutkan' : 'Jeda') + '</span>';
+  b.setAttribute('aria-label', TC.paused ? 'Lanjutkan slideshow' : 'Jeda slideshow');
+}
+setInterval(() => {
+  const c = document.getElementById('tcar'); if (!c) return;
+  tcSync();
+  const w = document.getElementById('tcar-wrap');
+  if (TC.paused || document.hidden || tcPages(c) < 2 || (w && w.matches(':hover'))) { TC.t = Math.max(TC.t, Date.now() - tcSec() * 1000 + 500); return; }
+  if (Date.now() - TC.t >= tcSec() * 1000) tcGo(tcIdx(c) + 1);
+}, 250);
+document.addEventListener('scroll', e => { if (e.target && e.target.id === 'tcar') tcSync(); }, true);
 const appName = () => cfgv('APP_NAME') || 'Private Family';
 const isDark = () => document.documentElement.getAttribute('data-theme') === 'dark';
 const logoTile = () => cfgv('LOGO_URL') ? '<img src="' + esc(cfgv('LOGO_URL')) + '" alt="">' : ico('functions');
@@ -531,7 +564,8 @@ function homeHtml(p) {
     '<div class="opt-demo"><i>A</i><span>$\\frac{4}{6}$</span></div><div class="opt-demo on"><i>B</i><span>$\\frac{5}{4}$</span></div><div class="opt-demo"><i>C</i><span>$\\frac{4}{8}$</span></div><div class="opt-demo"><i>D</i><span>$1$</span></div></div>';
   const feats = by('fitur').map((f, i) => '<div class="glass feat card-h">' + tile(f.ekstra || 'school', FEAT_COLORS[i % 4]) + '<h4>' + esc(f.judul) + '</h4><p>' + esc(f.isi) + '</p></div>').join('');
   const about = by('tentang')[0];
-  const testi = (p.testimoni || []).map(t => '<div class="glass testi"><div class="q">&ldquo;</div>' + (t.bintang ? stars(t.bintang) : '') + '<p>' + esc(t.isi) + '</p><div class="who"><span class="av">' + esc(String(t.nama || '?').trim().charAt(0).toUpperCase()) + '</span><div><b>' + esc(t.nama) + '</b><div class="xs muted">' + esc(t.kelas) + '</div></div></div></div>').join('');
+  const testiArr = (p.testimoni || []), testiCar = testiArr.length > 6;
+  const testi = testiArr.map(t => '<div class="glass testi"><div class="q">&ldquo;</div>' + (t.bintang ? stars(t.bintang) : '') + '<p>' + esc(t.isi) + '</p><div class="who"><span class="av">' + esc(String(t.nama || '?').trim().charAt(0).toUpperCase()) + '</span><div><b>' + esc(t.nama) + '</b><div class="xs muted">' + esc(t.kelas) + '</div></div></div></div>').join('');
   const progIcons = ['calculate', 'square_foot', 'functions'];
   const progs = by('program').map((g, i) => '<div class="glass prog card-h"><div class="row between">' + chip(g.ekstra || 'Program', i === 1 ? 'teal' : (i === 2 ? 'purple' : 'blue')) + ico(progIcons[i % 3], 'lg') + '</div>' +
     '<h3 style="margin-top:14px;font-size:20px">' + esc(g.judul) + '</h3><ul>' + String(g.isi || '').split('|').filter(Boolean).map(x => '<li>' + ico('check_circle') + esc(x.trim()) + '</li>').join('') + '</ul>' +
@@ -554,7 +588,10 @@ function homeHtml(p) {
     (about ? '<section class="sec"><div class="about"><div class="about-vis' + (about.gambar ? ' has-img' : '') + '">' + (about.gambar ? '<img src="' + esc(about.gambar) + '" alt="" loading="lazy">' : '<span class="sym" style="top:10%;left:12%;font-size:56px">&sum;</span><span class="sym" style="top:62%;left:8%;font-size:48px">&pi;</span><span class="sym" style="top:14%;right:14%;font-size:60px">&radic;</span><span class="sym" style="bottom:12%;right:12%;font-size:52px">&int;</span>f(x)') + '</div>' +
       '<div><div class="eyebrow">Tentang Kami</div><h2>' + hlTitle(about.judul) + '</h2><p class="muted" style="margin:14px 0 20px">' + esc(about.isi) + '</p><button class="btn btn-sec s" data-act="nav" data-to="programs">Pelajari program ' + ico('arrow_forward', 'sm') + '</button></div></div>' + '</section>' : '') +
     (progs ? '<section class="sec" id="sec-programs"><div class="eyebrow">Program Belajar</div><h2>Program untuk <span class="hl">Setiap Jenjang</span></h2><div class="grid g3 mt">' + progs + '</div></section>' : '') +
-    (testi ? '<section class="sec" id="sec-testi"><div class="eyebrow">Testimoni</div><h2>Kata <span class="hl">Siswa Kami</span></h2><div class="grid g3 mt">' + testi + '</div></section>' : '') +
+    (testi ? '<section class="sec" id="sec-testi"><div class="eyebrow">Testimoni</div><h2>Kata <span class="hl">Siswa Kami</span></h2>' + (testiCar
+      ? '<div class="tcar-wrap mt" id="tcar-wrap"><div class="tcar" id="tcar">' + testi + '</div><button class="car-btn l" data-act="tcar" data-d="-1" aria-label="Testimoni sebelumnya">' + ico('chevron_left') + '</button><button class="car-btn r" data-act="tcar" data-d="1" aria-label="Testimoni berikutnya">' + ico('chevron_right') + '</button>' +
+        '<div class="car-ctl"><div class="car-dots" id="tcar-dots"></div><span class="xs muted" id="tcar-cnt"></span><button type="button" class="car-pp" id="tcar-pp" data-act="tcar-pp" aria-label="' + (TC.paused ? 'Lanjutkan slideshow' : 'Jeda slideshow') + '">' + ico(TC.paused ? 'play_arrow' : 'pause', 'sm') + '<span>' + (TC.paused ? 'Lanjutkan' : 'Jeda') + '</span></button></div></div>'
+      : '<div class="grid g3 mt">' + testi + '</div>') + '</section>' : '') +
     '<section class="sec" id="sec-notice"><div class="split"><div class="glass pad"><h3 class="row gap-s" style="font-size:18px;margin-bottom:14px">' + ico('campaign') + 'Poster &amp; Info</h3>' + car + '</div>' +
     '<div class="glass pad"><h3 class="row gap-s" style="font-size:18px;margin-bottom:6px">' + ico('notifications') + 'Pengumuman Terbaru</h3>' + (notices || empty('notifications_off', 'Belum ada pengumuman', 'Pengumuman terbaru akan tampil di sini.')) + '</div></div></section>' +
     '<section class="sec" id="sec-exams"><div class="row between wrapf gap"><div><div class="eyebrow">Latihan TKA Berbasis CBT</div><h2><span class="hl">Platform Simulasi &amp; Ujian Digital</span>: CPNS, UTBK, TKA, STS, dan SAS</h2></div><button class="btn btn-sec s" data-act="nav" data-to="exams">Lihat Semua Simulasi ' + ico('arrow_forward', 'sm') + '</button></div>' +
@@ -2041,6 +2078,7 @@ function homeAdminHtml() {
   return pageHead('Pengaturan Beranda', 'Atur identitas, kontak, konten, dan poster yang tampil di halaman depan.', '') +
     '<div class="glass pad" style="margin-bottom:24px"><h3 class="row gap-s" style="font-size:18px;margin-bottom:14px">' + ico('badge') + 'Identitas &amp; Kontak</h3><div class="fg2">' + f('APP_NAME', 'Nama aplikasi') + f('WA_ADMIN', 'WhatsApp admin (format 62...)') + '</div>' + f('TAGLINE', 'Deskripsi singkat (footer)', 'ta') + '<div class="fg2">' + f('EMAIL', 'Email kontak') + f('JAM_LAYANAN', 'Jam layanan') + '</div>' + f('ALAMAT', 'Alamat les (tampil di kartu pembayaran dan peta)') + f('MAP_URL', 'Peta lokasi (Google Maps)') + '<p class="xs muted" style="margin:-8px 0 14px">Cara termudah: buka Google Maps, cari lokasi les, klik Bagikan, tab <b>Sematkan peta</b>, salin HTML-nya, lalu tempel di sini. Boleh juga menempel link Google Maps atau koordinat (contoh: -6.2088,106.8456). Jika dikosongkan, peta dicari dari alamat di atas. Peta tampil di bagian Kontak beranda.</p>' + f('BANK_INFO', 'Petunjuk pembayaran (rekening)', 'ta') + '<div style="text-align:right"><button class="btn btn-pri" data-act="cfg-save">' + ico('save', 'sm') + 'Simpan identitas</button></div></div>' +
     '<div class="glass pad" style="margin-bottom:24px"><h3 class="row gap-s" style="font-size:18px;margin-bottom:4px">' + ico('rate_review') + 'Testimoni Siswa <span class="chip chip-gray">' + cache.tlist.data.length + '</span>' + (cache.tlist.data.some(t => t.status === 'menunggu') ? chip(cache.tlist.data.filter(t => t.status === 'menunggu').length + ' menunggu', 'amber') : '') + '</h3><p class="sm muted" style="margin-bottom:12px">Siswa menulis testimoni dari dashboard mereka. Testimoni baru atau yang diubah <b>menunggu persetujuan Anda</b> dan baru tampil di beranda setelah disetujui.</p>' +
+    '<div class="pst-set"><span class="row gap-s">' + ico('slideshow', 'sm') + '<b>Slideshow testimoni:</b> ganti setiap</span><select class="inp" id="tst-sec" aria-label="Durasi tiap halaman testimoni">' + [2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => '<option value="' + n + '"' + (n === (Math.min(10, Math.max(2, parseInt((cache.cfg && cache.cfg.data && cache.cfg.data.TESTI_DETIK) || '', 10) || 5))) ? ' selected' : '') + '>' + n + ' detik</option>').join('') + '</select><span class="xs muted">Aktif otomatis di beranda bila testimoni yang tampil 7 atau lebih. Tersimpan otomatis; pengunjung bisa menjeda dan melanjutkan.</span></div>' +
     (cache.tlist.data.length ? cache.tlist.data.slice().sort((x, y) => (y.status === 'menunggu') - (x.status === 'menunggu')).map(t => '<div class="notice row between gap wrapf"><div style="min-width:0;flex:1 1 240px"><div class="row gap-s wrapf"><b>' + esc(t.nama) + '</b>' + chip(t.kelas, 'blue') + (t.bintang ? stars(t.bintang) : '') + (t.status === 'menunggu' ? chip('Menunggu persetujuan', 'amber') : t.status === 'tidak' ? chip('Disembunyikan', 'gray') : chip('Tampil di beranda', 'green')) + '</div><div class="sm muted">' + esc(t.isi) + '</div></div><div class="acts">' + (t.status === 'menunggu' ? '<button class="btn btn-teal s" data-act="testi-vis" data-id="' + esc(t.id) + '" data-v="1">' + ico('check', 'sm') + 'Setujui</button><button class="btn btn-sec s" style="color:var(--r-tx)" data-act="testi-vis" data-id="' + esc(t.id) + '" data-v="0">Tolak</button>' : '<button class="icon-btn" data-act="testi-vis" data-id="' + esc(t.id) + '" data-v="' + (t.status === 'tampil' ? '0' : '1') + '" aria-label="' + (t.status === 'tampil' ? 'Sembunyikan' : 'Tampilkan') + '" title="' + (t.status === 'tampil' ? 'Sembunyikan' : 'Tampilkan') + '">' + ico(t.status === 'tampil' ? 'visibility_off' : 'visibility') + '</button>') + '<button class="icon-btn danger" data-act="testi-rm" data-id="' + esc(t.id) + '" aria-label="Hapus">' + ico('delete') + '</button></div></div>').join('') : '<p class="sm muted">Belum ada testimoni dari siswa.</p>') + '</div>' +
     CT.map(t => { const list = items.filter(i => i.tipe === t[0]); return '<div class="glass pad" style="margin-bottom:20px"><div class="row between wrapf gap" style="margin-bottom:10px"><h3 class="row gap-s" style="font-size:18px">' + ico(t[2]) + t[1] + ' <span class="chip chip-gray">' + list.length + '</span></h3><button class="btn btn-sec s" data-act="ct-edit" data-t="' + t[0] + '" data-id="">' + ico('add', 'sm') + 'Tambah</button></div>' +
       (t[0] === 'poster' ? '<div class="pst-set"><span class="row gap-s">' + ico('slideshow', 'sm') + '<b>Slideshow di beranda:</b> ganti poster setiap</span><select class="inp" id="pst-sec" aria-label="Durasi tiap poster">' + [2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => '<option value="' + n + '"' + (n === (Math.min(10, Math.max(2, parseInt(c.POSTER_DETIK, 10) || 5))) ? ' selected' : '') + '>' + n + ' detik</option>').join('') + '</select><span class="xs muted">Tersimpan otomatis. Pengunjung bisa menjeda dan melanjutkan slideshow.</span></div>' : '') +
@@ -2187,7 +2225,21 @@ function kpPayModal(id) {
 
 
 /* ---------- BANK SOAL ---------- */
-const KB = { q: '', j: '', t: '', k: '', w: '', n: 50, tab: 'soal' };
+const KB = { q: '', j: '', t: '', k: '', w: '', pp: [10, 15, 20, 30].indexOf(parseInt(ls.get('pf_kb_pp'), 10)) > -1 ? parseInt(ls.get('pf_kb_pp'), 10) : 10, page: 1, tab: 'soal' };
+/** Bank Soal per halaman: daftar terfilter, baris halaman ini, dan jumlah halaman. */
+function bankPage() {
+  const list = bankFilter(cache.bk.data.questions, KB), pp = KB.pp, pages = Math.max(1, Math.ceil(list.length / pp));
+  KB.page = Math.min(pages, Math.max(1, KB.page));
+  const st = (KB.page - 1) * pp;
+  return { list: list, shown: list.slice(st, st + pp), st: st, pp: pp, pages: pages };
+}
+function pagerHtml(page, pages, act) {
+  if (pages < 2) return '';
+  const set = {}; [1, pages, page - 1, page, page + 1].forEach(n => { if (n >= 1 && n <= pages) set[n] = 1; });
+  const nums = Object.keys(set).map(Number).sort((a, b) => a - b); let out = '', last = 0;
+  nums.forEach(n => { if (n - last > 1) out += '<span class="pg-gap">&hellip;</span>'; out += '<button type="button" class="pg-b' + (n === page ? ' on' : '') + '" data-act="' + act + '" data-p="' + n + '"' + (n === page ? ' aria-current="page"' : '') + ' aria-label="Halaman ' + n + '">' + n + '</button>'; last = n; });
+  return '<nav class="pager" aria-label="Halaman"><button type="button" class="pg-b" data-act="' + act + '" data-p="' + (page - 1) + '"' + (page <= 1 ? ' disabled' : '') + ' aria-label="Halaman sebelumnya">' + ico('chevron_left', 'sm') + '</button>' + out + '<button type="button" class="pg-b" data-act="' + act + '" data-p="' + (page + 1) + '"' + (page >= pages ? ' disabled' : '') + ' aria-label="Halaman berikutnya">' + ico('chevron_right', 'sm') + '</button></nav>';
+}
 const BP = { q: '', j: '', t: '', k: '', w: '', n: 40, sel: new Set(), all: [], wl: [] };
 SEL.bk = new Set();
 const TIPE_LB = { tunggal: '1 jawaban', ganda: 'Jawaban ganda', bs: 'Benar/Salah' };
@@ -2243,10 +2295,10 @@ function bankShell(list) {
 }
 function paintBank() {
   const t = $('#bk-tbl'); if (!t || !cache.bk) return;
-  const all = cache.bk.data.questions, list = bankFilter(all, KB), shown = list.slice(0, KB.n);
-  t.innerHTML = list.length ? '<p class="xs muted" style="margin-bottom:8px">' + list.length + ' dari ' + all.length + ' soal</p><div class="tw"><table class="tbl"><thead><tr><th style="width:34px"><input type="checkbox" class="chk" data-act="sel-all" data-g="bk"' + (list.every(x => SEL.bk.has(x.id)) ? ' checked' : '') + ' aria-label="Pilih semua"></th><th>No</th><th>Soal</th><th>Tipe</th><th>Jenjang</th><th>Kategori</th><th>Dipakai di</th><th></th></tr></thead><tbody>' +
+  const all = cache.bk.data.questions, pg = bankPage(), list = pg.list, shown = pg.shown;
+  t.innerHTML = list.length ? '<div class="row between wrapf gap" style="margin-bottom:8px"><p class="xs muted">Menampilkan ' + (pg.st + 1) + '&ndash;' + (pg.st + shown.length) + ' dari ' + list.length + ' soal' + (list.length !== all.length ? ' (total ' + all.length + ')' : '') + (list.length > shown.length ? ' &bull; <a href="javascript:void(0)" data-act="bk-sel-all" style="color:var(--pri);font-weight:700">Pilih semua ' + list.length + ' soal</a>' : '') + '</p><label class="row gap-s xs muted">Tampil <select class="inp" id="bk-pp" style="width:auto;padding:6px 10px" aria-label="Soal per halaman">' + [10, 15, 20, 30].map(n => '<option value="' + n + '"' + (n === KB.pp ? ' selected' : '') + '>' + n + '</option>').join('') + '</select> per halaman</label></div><div class="tw"><table class="tbl"><thead><tr><th style="width:34px"><input type="checkbox" class="chk" data-act="sel-all" data-g="bk"' + (shown.every(x => SEL.bk.has(x.id)) ? ' checked' : '') + ' aria-label="Pilih semua di halaman ini"></th><th>No</th><th>Soal</th><th>Tipe</th><th>Jenjang</th><th>Kategori</th><th>Dipakai di</th><th></th></tr></thead><tbody>' +
     shown.map(x => '<tr' + (SEL.bk.has(x.id) ? ' class="row-sel"' : '') + '><td>' + chk('bk', x.id, SEL.bk.has(x.id)) + '</td><td class="tnum">' + x.urutan + '</td><td style="max-width:420px"><div class="sm">' + (x.gambar ? ico('image', 'sm') + ' ' : '') + fmt(bankPlain(x)) + '</div>' + (x.idWacana ? '<div style="margin-top:4px">' + wcChip(bankWl(), x.idWacana) + '</div>' : '') + (x.sumber ? '<div class="xs muted">Asal: ' + esc(x.sumber) + '</div>' : '') + '</td><td>' + chip(TIPE_LB[x.tipe] || x.tipe, 'gray') + '</td><td>' + (x.jenjang ? chip(jjLabel(x.jenjang), 'blue') : '<span class="muted">Umum</span>') + '</td><td>' + (x.kategori ? esc(x.kategori) : '<span class="muted">-</span>') + '</td><td>' + (x.dipakai ? '<span title="' + esc(x.paket.join(', ')) + '">' + chip(x.dipakai + ' paket', 'green') + '</span>' : '<span class="muted">Belum dipakai</span>') + '</td><td><div class="acts"><button class="icon-btn" data-act="goto" data-to="a-bq" data-id="' + esc(x.id) + '" aria-label="Ubah" title="Ubah">' + ico('edit') + '</button><button class="icon-btn danger" data-act="bk-del" data-id="' + esc(x.id) + '" aria-label="Hapus" title="Hapus">' + ico('delete') + '</button></div></td></tr>').join('') + '</tbody></table></div>' +
-    (list.length > shown.length ? '<div style="text-align:center;margin-top:14px"><button class="btn btn-sec" data-act="bk-more">Tampilkan lebih banyak (' + (list.length - shown.length) + ' lagi)</button></div>' : '') : empty('inventory_2', all.length ? 'Soal tidak ditemukan' : 'Bank Soal masih kosong', all.length ? 'Ubah kata kunci atau filter.' : 'Klik Tambah Soal untuk membuat soal pertama.');
+    '<div class="pager-wrap">' + pagerHtml(pg.page === undefined ? KB.page : pg.page, pg.pages, 'bk-page') + '</div>' : empty('inventory_2', all.length ? 'Soal tidak ditemukan' : 'Bank Soal masih kosong', all.length ? 'Ubah kata kunci atau filter.' : 'Klik Tambah Soal untuk membuat soal pertama.');
   math(t);
 }
 function aBankQ() {
@@ -2649,6 +2701,9 @@ const ACT = {
   car: el => { const c = $('#car'); if (c) carGo(carIdx(c) + num(el.dataset.d)); },
   'car-go': el => carGo(num(el.dataset.i)),
   'car-pp': () => { CAR.paused = !CAR.paused; CAR.t = Date.now(); carPaint(); },
+  tcar: el => { const c = $('#tcar'); if (c) tcGo(tcIdx(c) + num(el.dataset.d)); },
+  'tcar-go': el => tcGo(num(el.dataset.i)),
+  'tcar-pp': () => { TC.paused = !TC.paused; TC.t = Date.now(); tcPaint(); },
   'pw-toggle': el => { const i = $('input', el.parentNode); if (!i) return; const show = i.type === 'password'; i.type = show ? 'text' : 'password'; el.innerHTML = ico(show ? 'visibility_off' : 'visibility'); },
   /* beranda & katalog */
   'ex-j': el => { S.f.j = el.dataset.j; refreshExGrid(); },
@@ -2775,7 +2830,8 @@ const ACT = {
   'bp-all': el => { const have = bpHave(); bankFilter(BP.all, BP).filter(x => !have.has(x.id)).forEach(x => { if (el.checked) BP.sel.add(x.id); else BP.sel.delete(x.id); }); paintPick(); },
   'bp-more': () => { BP.n += 40; paintPick(); },
   'bp-add': el => run(el, bankPickAdd),
-  'bk-more': () => { KB.n += 50; paintBank(); },
+  'bk-page': el => { const p = num(el.dataset.p); if (p < 1) return; KB.page = p; paintBank(); const t = $('#bk-tbl'); if (t) t.scrollIntoView({ block: 'start', behavior: 'smooth' }); },
+  'bk-sel-all': () => { bankPage().list.forEach(x => SEL.bk.add(x.id)); adminBody(bankShell(cache.bk.data.questions)); paintBank(); },
   'bk-del': el => { const x = cache.bk.data.questions.find(q => q.id === el.dataset.id); return bankDelete({ id: el.dataset.id }, 'Hapus soal ini dari Bank Soal? Salinannya di paket ujian tidak ikut terhapus.' + (x && x.dipakai ? ' Soal ini dipakai di ' + x.dipakai + ' paket.' : ''), 'Hapus soal'); },
   'bk-del-sel': () => bankDelete({ ids: Array.from(SEL.bk) }, 'Hapus ' + SEL.bk.size + ' soal terpilih dari Bank Soal? Salinannya di paket ujian tidak ikut terhapus.', 'Hapus terpilih'),
   'bk-del-all': () => bankDelete({ all: true }, 'Hapus SELURUH soal di Bank Soal (' + cache.bk.data.questions.length + ' soal)? Soal yang sudah ada di paket ujian tidak ikut terhapus.', 'Hapus semua'),
@@ -2842,7 +2898,7 @@ const ACT = {
   'sel-all': el => {
     const g = el.dataset.g, set = SEL[g];
     if (g === 'ex') { const ids = cache.xlist.data.map(e => e.id); if (ids.every(i => set.has(i))) set.clear(); else ids.forEach(i => set.add(i)); adminBody(examsAdminHtml(cache.xlist.data)); }
-    else if (g === 'bk') { const ids = bankFilter(cache.bk.data.questions, KB).map(x => x.id); if (ids.every(i => set.has(i))) ids.forEach(i => set.delete(i)); else ids.forEach(i => set.add(i)); adminBody(bankShell(cache.bk.data.questions)); paintBank(); }
+    else if (g === 'bk') { const ids = bankPage().shown.map(x => x.id); if (ids.every(i => set.has(i))) ids.forEach(i => set.delete(i)); else ids.forEach(i => set.add(i)); adminBody(bankShell(cache.bk.data.questions)); paintBank(); }
     else if (g === 'kp') { const ids = kpList().map(x => x.id); if (ids.every(i => set.has(i))) ids.forEach(i => set.delete(i)); else ids.forEach(i => set.add(i)); adminBody(cardShell()); paintCards(); }
     else if (g === 'st') { const ids = stuList().map(s => s.id); if (ids.every(i => set.has(i))) ids.forEach(i => set.delete(i)); else ids.forEach(i => set.add(i)); adminBody(studentsShell(cache.slist.data)); paintStudents(); }
     else { const ids = $$('[data-act="sel"][data-g="cd"]').map(x => x.dataset.id); if (ids.every(i => set.has(i))) ids.forEach(i => set.delete(i)); else ids.forEach(i => set.add(i)); paintPay(); }
@@ -2935,7 +2991,7 @@ const ACT = {
   'eq-mv': el => eqMove(el.dataset.k, num(el.dataset.i), num(el.dataset.d)),
   /* wacana */
   'bk-tab': el => { KB.tab = el.dataset.t; if (cache.bk) { adminBody(bankShell(cache.bk.data.questions)); paintBank(); } },
-  'wc-show': el => { KB.tab = 'soal'; KB.w = el.dataset.id; KB.n = 50; adminBody(bankShell(cache.bk.data.questions)); paintBank(); },
+  'wc-show': el => { KB.tab = 'soal'; KB.w = el.dataset.id; KB.page = 1; adminBody(bankShell(cache.bk.data.questions)); paintBank(); },
   'wc-add': () => go('a-bq', { id: '', wcNew: '1' }),
   'wc-addq': el => go('a-bq', { id: '', wc: el.dataset.id }),
   'wc-open': el => go('a-bq', { id: el.dataset.q || '', wc: el.dataset.id, wcEdit: '1' }),
@@ -3001,7 +3057,7 @@ document.addEventListener('input', ev => {
   else if (id === 'sf-q') { SF.q = t.value; stuPaint(); }
   else if (id === 'bf-q') { BF.q = t.value; billPaint(); }
   else if (id === 'kp-q') { KP.q = t.value; kpPaintD(); }
-  else if (id === 'bk-q') { KB.q = t.value; KB.n = 50; bkPaintD(); }
+  else if (id === 'bk-q') { KB.q = t.value; KB.page = 1; bkPaintD(); }
   else if (id === 'bp-q') { BP.q = t.value; BP.n = 40; bpPaintD(); }
   else if (id === 'redeem-code') { const p = t.selectionStart; t.value = t.value.toUpperCase(); try { t.setSelectionRange(p, p); } catch (e) { /* abaikan */ } }
   else if (id === 'ts-i') { const n = $('#ts-n'); if (n) n.textContent = t.value.length; }
@@ -3024,10 +3080,15 @@ document.addEventListener('change', ev => {
     const v = String(Math.min(10, Math.max(2, num(t.value) || 5)));
     api('configSave', { values: { POSTER_DETIK: v } }).then(() => { if (cache.cfg && cache.cfg.data) cache.cfg.data.POSTER_DETIK = v; if (S.pub && S.pub.cfg) S.pub.cfg.POSTER_DETIK = v; bust('pub'); ls.del('pf_pub'); toast('Slideshow poster: ganti setiap ' + v + ' detik.', 'success'); }).catch(e => toast(e.message, 'error'));
   }
+  else if (id === 'tst-sec') {
+    const v = String(Math.min(10, Math.max(2, num(t.value) || 5)));
+    api('configSave', { values: { TESTI_DETIK: v } }).then(() => { if (cache.cfg && cache.cfg.data) cache.cfg.data.TESTI_DETIK = v; if (S.pub && S.pub.cfg) S.pub.cfg.TESTI_DETIK = v; bust('pub'); ls.del('pf_pub'); toast('Slideshow testimoni: ganti setiap ' + v + ' detik.', 'success'); }).catch(e => toast(e.message, 'error'));
+  }
   else if (id === 'rs-tm' || id === 'bp-tm') trfSync();
   else if (/^qe-(teks|pemb|o[A-E]|wc-isi)$/.test(id)) resolveImgField(t);
   else if (id === 'kp-y') { KP.y = t.value; }
-  else if (/^bk-[jtkw]$/.test(id)) { KB[id.slice(3)] = t.value; KB.n = 50; paintBank(); }
+  else if (/^bk-[jtkw]$/.test(id)) { KB[id.slice(3)] = t.value; KB.page = 1; paintBank(); }
+  else if (id === 'bk-pp') { KB.pp = [10, 15, 20, 30].indexOf(num(t.value)) > -1 ? num(t.value) : 10; KB.page = 1; ls.set('pf_kb_pp', String(KB.pp)); paintBank(); }
   else if (/^bp-[jtkw]$/.test(id)) { BP[id.slice(3)] = t.value; BP.n = 40; paintPick(); }
   else if (id === 'xf-k' || id === 'xf-a') { (S.xf || (S.xf = {}))[id === 'xf-k' ? 'kelas' : 'akses'] = t.value; if (cache.xlist) adminBody(examsAdminHtml(cache.xlist.data)); }
   else if (id === 'ex-sort') { S.f.sort = t.value; refreshExGrid(); }
