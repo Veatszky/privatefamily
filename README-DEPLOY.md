@@ -33,3 +33,17 @@ Cara pakai singkat:
 - Tombol "Pratinjau" (di daftar ujian, di halaman Atur soal, dan "Layar penuh" di editor soal)
   menampilkan layar ujian persis seperti yang dilihat siswa, dengan pilihan ukuran Laptop/Tablet/HP.
   Jawaban saat pratinjau tidak disimpan dan tidak masuk ke Hasil peserta.
+
+## Pembaruan 2.5.0: kode pembahasan
+
+Urutan pasang sama seperti sebelumnya: jalankan `backupDatabase`, ganti Kode.gs, Deploy > New version, lalu deploy frontend.
+
+- Membeli pembahasan saja (upgrade) sekarang menghasilkan **kode redeem pembahasan** sendiri (format PF-XXXX-XXXX).
+  Kode ini tidak bisa dipakai memulai ujian. Kode ini membuka hasil ujian dan pembahasannya kapan saja.
+- Peserta memasukkan kode di menu **Buka Pembahasan** (menu atas), atau di kolom **Kode redeem** pada beranda.
+  Hasil dicari lewat kode akses ujian (ujian berbayar) atau nomor WhatsApp yang sama (ujian gratis).
+- Setelah ujian selesai, peserta yang belum punya pembahasan melihat pemberitahuan "Beli pembahasan?".
+- Pembayaran upgrade lama (versi 2.4.0) yang sudah disetujui otomatis diberi kode pembahasan sekali saja (penanda `MIG_PEMB`).
+  Peserta mengambil kodenya di **Cek status pembayaran**.
+- Kolom baru `tipe`, `kodeRef`, `wa` di sheet `Kode_Redeem` dibuat otomatis.
+- Pembahasan soal boleh berisi URL gambar (satu URL per baris) atau gambar yang diunggah.

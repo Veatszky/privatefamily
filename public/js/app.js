@@ -136,11 +136,21 @@ function isImgUrl(u) {
 /** Satu baris/sel -> HTML aman: URL gambar murni menjadi <img>. */
 const PENDING = {}; /* gambar yang sudah dipilih tetapi belum diunggah ke Drive (hanya di memori) */
 function imgSrc(u) { const m = /^\[\[img:(\w+)\]\]$/.exec(String(u || '').trim()); return m ? (PENDING[m[1]] ? PENDING[m[1]].data : '') : u; }
+document.addEventListener('error', ev => {
+  const im = ev.target;
+  if (!im || im.tagName !== 'IMG' || !im.classList.contains('qtry')) return;
+  const u = im.getAttribute('data-u') || im.src, a = document.createElement('a');
+  a.href = u; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.className = 'qlink'; a.textContent = u;
+  im.replaceWith(a);
+}, true);
 function fmtLine(line) {
   const t = line.trim();
   const pm = /^\[\[img:(\w+)\]\]$/.exec(t);
   if (pm) return PENDING[pm[1]] ? '<img class="qimg" src="' + esc(PENDING[pm[1]].data) + '" alt="gambar soal (belum disimpan)">' : '<span class="muted">[gambar belum tersedia]</span>';
-  return isImgUrl(t) ? '<img class="qimg" loading="lazy" src="' + esc(t) + '" alt="gambar soal">' : esc(line);
+  if (isImgUrl(t)) return '<img class="qimg" loading="lazy" src="' + esc(t) + '" alt="gambar soal">';
+  /* tautan polos tanpa ekstensi (mis. layanan hosting gambar): coba tampilkan sebagai gambar, bila gagal jadi tautan biasa */
+  if (/^https?:\/\/[^\s<>"']+$/i.test(t)) return '<img class="qimg qtry" loading="lazy" src="' + esc(t) + '" alt="gambar" data-u="' + esc(t) + '">';
+  return esc(line);
 }
 /** Pecah baris tabel pada tanda | (abaikan | di dalam $...$ atau yang diberi \| ). */
 function splitRow(line) {
@@ -417,8 +427,8 @@ function navHtml() {
   const u = S.user;
   if (S.route === 'dash' && u && u.role === 'siswa') return '<div class="nav-wrap"><div class="nav glass">' + logoHtml() + '<div class="grow"></div><div class="nav-r nav-user"><span class="avatar sm-av">' + esc(initials(u.nama)) + '</span><div class="nu-info"><div class="row gap-s"><b>' + esc(u.nama) + '</b>' + chip('Siswa', 'blue') + '</div><div class="xs muted">' + esc(u.jenjang) + (u.kelas ? ' Kelas ' + esc(u.kelas) : '') + (u.program ? ' ' + esc(u.program) : '') + ' &bull; @' + esc(u.username) + '</div></div><button class="btn btn-sec s" data-act="pw-modal">' + ico('manage_accounts', 'sm') + '<span class="hide-m">Akun</span></button><button class="btn btn-ghost s" style="color:var(--r-tx)" data-act="logout">' + ico('logout', 'sm') + '<span class="hide-m">Keluar</span></button><button class="icon-btn" data-act="theme" aria-label="Ganti tema">' + ico(isDark() ? 'light_mode' : 'dark_mode') + '</button></div></div></div>';
   const active = S.route === 'exams' ? 'exams' : (S.route === 'home' ? 'home' : '');
-  const links = NAV.map(l => '<button data-act="nav" data-to="' + l[0] + '" class="' + (active === l[0] ? 'on' : '') + '">' + l[1] + '</button>').join('');
-  const mlinks = NAV.map(l => '<button data-act="nav" data-to="' + l[0] + '">' + l[1] + '</button>').join('');
+  const links = NAV.map(l => '<button data-act="nav" data-to="' + l[0] + '" class="' + (active === l[0] ? 'on' : '') + '">' + l[1] + '</button>').join('') + '<button data-act="pb-modal" class="nav-pb">Buka Pembahasan</button>';
+  const mlinks = NAV.map(l => '<button data-act="nav" data-to="' + l[0] + '">' + l[1] + '</button>').join('') + '<button data-act="pb-modal">Buka Pembahasan</button>';
   const right = '<button class="icon-btn" data-act="theme" aria-label="Ganti tema">' + ico(isDark() ? 'light_mode' : 'dark_mode') + '</button>' +
     (u ? '<button class="btn btn-pri s" data-act="goto-dash">' + ico('dashboard', 'sm') + '<span class="hide-m">' + (u.role === 'admin' ? 'Panel Admin' : 'Dashboard') + '</span></button>'
       : '<button class="btn btn-pri s nav-login" data-act="goto-login">Masuk <span class="hide-xs">' + ico('arrow_forward', 'sm') + '</span></button>') +
@@ -563,9 +573,15 @@ function paketSection() {
   if (!l.length) return '';
   return '<div class="mt-l"><h3 style="font-size:20px;font-weight:800">Paket Bundling</h3><p class="sm muted">Beli beberapa simulasi sekaligus dengan harga lebih hemat. Satu kode akses membuka semua ujian di dalam paket.</p></div><div class="grid g3 mt">' + l.map(paketCard).join('') + '</div>';
 }
+/** Hasil ujian terakhir peserta umum (tersimpan di perangkat ini) supaya halaman hasil bisa dibuka lagi. */
+function lastResBtn() {
+  const r = ls.getJ('pf_last_res', null);
+  if (!r || !r.sid) return '';
+  return '<button type="button" class="btn btn-ghost s" style="margin-top:6px" data-act="open-last-res">' + ico('history', 'sm') + 'Buka hasil ujian terakhir: ' + esc(r.judul || '') + '</button>';
+}
 function redeemBar() {
-  return '<div class="glass redeem mt">' + tile('confirmation_number', 'blue') + '<div class="grow" style="min-width:220px"><b style="font-size:16px">Punya kode redeem?</b><p class="sm muted">Masukkan kode dari admin setelah pembayaran terverifikasi untuk membuka ujian berbayar.</p></div>' +
-    '<div class="f"><input class="inp" id="redeem-code" name="kode-akses" placeholder="PF-XXXX-XXXX" maxlength="30" autocomplete="off" data-enter="redeem" style="flex:1;min-width:160px;text-transform:uppercase"><button class="btn btn-pri" data-act="redeem">Redeem &amp; Mulai ' + ico('arrow_forward', 'sm') + '</button></div></div>';
+  return '<div class="glass redeem mt">' + tile('confirmation_number', 'blue') + '<div class="grow" style="min-width:220px"><b style="font-size:16px">Punya kode redeem?</b><p class="sm muted">Masukkan kode dari admin untuk membuka <b>ujian berbayar</b>, atau <b>kode pembahasan</b> untuk membuka kembali hasil ujian dan pembahasannya kapan saja.</p>' + lastResBtn() + '</div>' +
+    '<div class="f"><input class="inp" id="redeem-code" name="kode-akses" placeholder="PF-XXXX-XXXX" maxlength="30" autocomplete="off" data-enter="redeem" style="flex:1;min-width:160px;text-transform:uppercase"><button class="btn btn-pri" data-act="redeem">Gunakan kode ' + ico('arrow_forward', 'sm') + '</button></div></div>';
 }
 
 /* ---------- KATALOG UJIAN ---------- */
@@ -626,8 +642,46 @@ function redeemFlow(code) {
   if (!code) { toast('Masukkan kode redeem.', 'error'); return; }
   run(null, async () => {
     const info = await api('redeemInfo', { kode: code }, { anon: true });
+    if (info.pembahasan) { await pembOpen(code); return; }
     if (info.paket) bundleModal(code, info);
     else askName('Mulai dengan kode ' + code, nama => run(null, () => beginExam({ kode: code, nama: nama }, true)));
+  });
+}
+/** Jalan pintas di menu atas: masukkan kode pembahasan lalu buka hasil ujian. */
+function pbModal() {
+  const last = ls.getJ('pf_last_res');
+  openModal({
+    title: 'Buka hasil ujian & pembahasan',
+    body: '<p class="sm muted" style="margin-bottom:12px">Masukkan <b>kode pembahasan</b> yang Anda terima setelah membeli pembahasan. Kode ini membuka hasil ujian Anda kapan saja, tanpa mengulang ujian.</p>' +
+      '<div class="field"><label class="lbl" for="pbm-kode">Kode pembahasan</label><input class="inp" id="pbm-kode" placeholder="PF-XXXX-XXXX" maxlength="30" autocomplete="off" data-enter="pbm-go" style="text-transform:uppercase"></div>' +
+      '<p class="xs muted">Belum punya kode? Beli pembahasan lewat tombol di halaman hasil ujian, lalu ambil kodenya di <a href="javascript:void(0)" data-act="check-pay-x" style="color:var(--pri);font-weight:700">Cek status pembayaran</a>.</p>' +
+      (last && last.sid ? '<div class="note" style="margin-top:12px">' + ico('history') + '<span>Hasil terakhir di perangkat ini: <b>' + esc(last.judul || '') + '</b>.</span></div><button class="btn btn-sec block" style="margin-top:8px" data-act="open-last-res">' + ico('history', 'sm') + 'Buka hasil terakhir</button>' : ''),
+    foot: '<button class="btn btn-ghost" data-act="modal-close">Tutup</button><button class="btn btn-pri" data-act="pbm-go">' + ico('lock_open', 'sm') + 'Buka</button>'
+  });
+}
+/** Kode pembahasan: buka hasil ujian milik pembeli (satu hasil langsung dibuka, beberapa hasil dipilih dulu). */
+async function pembOpen(code) {
+  const d = await api('pembahasanOpen', { kode: code }, { anon: true });
+  if (d.hasil.length === 1) { await openResultSid(d.hasil[0].sid); return; }
+  openModal({
+    title: 'Pilih hasil ujian', body: '<p class="sm muted" style="margin-bottom:12px">Kode ini cocok dengan ' + d.hasil.length + ' hasil ujian <b>' + esc(d.judul) + '</b>. Pilih yang ingin dibuka.</p>' +
+      d.hasil.map(h => '<div class="glass pad row between gap" style="padding:12px 14px;margin-bottom:8px"><div><b>' + esc(h.nama) + '</b><div class="xs muted">' + esc(fmtDateTime(h.selesai)) + ' &bull; Skor ' + h.skor + '</div></div><button class="btn btn-pri s" data-act="pb-open" data-sid="' + esc(h.sid) + '">' + ico('visibility', 'sm') + 'Buka</button></div>').join(''),
+    foot: '<button class="btn btn-ghost" data-act="modal-close">Tutup</button>'
+  });
+}
+async function openResultSid(sid) {
+  const r = await api('getResult', { sid: sid }, { anon: true });
+  S.result = r; S.backTo = S.user ? dashRoute() : 'home'; closeModal(); go('result');
+  if (r.pembahasan === 'ada') toast('Hasil ujian dan pembahasan dibuka.', 'success');
+}
+/** Setelah ujian selesai: tanyakan apakah peserta mau membeli pembahasan (hanya bila dijual dan belum dimiliki). */
+function pbPrompt(r) {
+  if (!r || r.preview || r.pembahasan !== 'beli') return;
+  openModal({
+    title: 'Ujian selesai. Beli pembahasan?',
+    body: '<div class="empty" style="padding:6px 0 0">' + tile('lightbulb', 'amber') + '<b style="color:var(--text);font-size:17px">Skor Anda ' + r.skor + '</b><span class="sm">Pembahasan soal (kunci jawaban dan langkah penyelesaian) dijual terpisah seharga <b>' + rp(r.hargaPembahasan) + '</b>.</span></div>' +
+      '<div class="note" style="margin-top:14px">' + ico('info') + '<span>Tidak harus sekarang. Setelah membeli dan pembayaran diverifikasi, Anda mendapat <b>kode pembahasan</b>. Masukkan kode itu di beranda (kolom Kode redeem) untuk membuka hasil dan pembahasan kapan saja.</span></div>',
+    foot: '<button class="btn btn-ghost" data-act="modal-close">Nanti saja</button><button class="btn btn-pri" data-act="pb-buy">' + ico('shopping_bag', 'sm') + 'Beli pembahasan ' + rp(r.hargaPembahasan) + '</button>'
   });
 }
 function bundleModal(code, info) {
@@ -755,7 +809,7 @@ async function sendPayment(btn) {
   if (!PAYIMG && !gratis) { toast('Unggah bukti transfer.', 'error'); return; }
   const d = await api('submitPayment', { idUjian: val('by-id'), nama: val('by-n').trim(), wa: val('by-w').trim(), voucher: BUYV ? BUYV.kode : '', upgrade: buyExtra().upgrade, pembahasan: buyExtra().pembahasan, kode: buyExtra().kode, trfMetode: trfMetode('by'), trfNama: val('by-tn').trim(), trfTgl: val('by-td'), trfJam: val('by-tj'), data: PAYIMG ? PAYIMG.data : '', name: PAYIMG ? PAYIMG.name : '', mime: PAYIMG ? PAYIMG.mime : '' }, { anon: true });
   const wa = cfgv('WA_ADMIN');
-  $('.m-body').innerHTML = '<div class="empty">' + tile('check_circle', 'green') + '<b style="color:var(--text);font-size:18px">Pembayaran terkirim</b><span class="sm">' + (BUYU ? 'Simpan ID berikut. Setelah admin memverifikasi, kembali ke halaman hasil dan tekan Cek ulang pembahasan.' : 'Simpan ID berikut. Admin akan memverifikasi, lalu kode akses tersedia di menu Cek status pembayaran.') + '</span>' +
+  $('.m-body').innerHTML = '<div class="empty">' + tile('check_circle', 'green') + '<b style="color:var(--text);font-size:18px">Pembayaran terkirim</b><span class="sm">' + (BUYU ? 'Simpan ID berikut. Setelah admin memverifikasi, buka menu Cek status pembayaran untuk mengambil <b>kode pembahasan</b>. Kode itu membuka hasil ujian dan pembahasan kapan saja.' : 'Simpan ID berikut. Admin akan memverifikasi, lalu kode akses tersedia di menu Cek status pembayaran.') + '</span>' +
     '<div class="row gap-s" style="margin-top:6px"><code style="font-size:20px;font-weight:800;background:var(--tint2);padding:8px 16px;border-radius:12px">' + esc(d.id) + '</code><button class="icon-btn" data-act="copy" data-t="' + esc(d.id) + '" aria-label="Salin ID">' + ico('content_copy') + '</button></div></div>';
   $('.m-foot').innerHTML = (wa ? '<a class="btn btn-sec" target="_blank" rel="noopener" href="' + esc(waLink(wa, 'Halo admin, saya sudah mengirim pembayaran ujian. ID: ' + d.id)) + '">' + ico('chat', 'sm') + 'Konfirmasi via WhatsApp</a>' : '') + '<button class="btn btn-pri" data-act="modal-close">Selesai</button>';
 }
@@ -770,7 +824,7 @@ async function checkPay() {
   if (!(need('cp-i', 4) & need('cp-w', 9))) { toast('Isi ID pembayaran dan nomor WhatsApp.', 'error'); return; }
   const d = await api('checkPayment', { id: val('cp-i'), wa: val('cp-w') }, { anon: true });
   let h = '<div class="note" style="margin-top:6px">' + ico('info') + '<span>Status: ' + sChip(d.status) + '</span></div>';
-  if (d.status === 'disetujui' && d.upgrade) h = '<div class="empty" style="padding:18px">' + tile('verified', 'green') + '<b style="color:var(--text)">Pembayaran pembahasan disetujui</b><span class="sm">Buka halaman hasil ujian Anda lalu tekan <b>Cek ulang pembahasan</b>.' + (d.kode ? ' Kode redeem Anda tetap: <b>' + esc(d.kode) + '</b>.' : '') + '</span></div>';
+  if (d.status === 'disetujui' && d.upgrade) h = '<div class="empty" style="padding:18px">' + tile('verified', 'green') + '<b style="color:var(--text)">Pembayaran pembahasan disetujui</b><span class="sm">Ini <b>kode pembahasan</b> Anda. Masukkan di kolom Kode redeem beranda kapan saja untuk membuka hasil ujian dan pembahasannya.</span><div class="row gap-s"><code style="font-size:20px;font-weight:800;background:var(--tint2);padding:8px 16px;border-radius:12px">' + esc(d.kode) + '</code><button class="icon-btn" data-act="copy" data-t="' + esc(d.kode) + '" aria-label="Salin kode">' + ico('content_copy') + '</button></div><button class="btn btn-pri" data-act="use-code" data-code="' + esc(d.kode) + '">' + ico('visibility', 'sm') + 'Buka hasil &amp; pembahasan sekarang</button></div>';
   else if (d.status === 'disetujui' && d.kode) h = '<div class="empty" style="padding:18px">' + tile('verified', 'green') + '<b style="color:var(--text)">Pembayaran disetujui</b><div class="row gap-s"><code style="font-size:20px;font-weight:800;background:var(--tint2);padding:8px 16px;border-radius:12px">' + esc(d.kode) + '</code><button class="icon-btn" data-act="copy" data-t="' + esc(d.kode) + '" aria-label="Salin kode">' + ico('content_copy') + '</button></div><button class="btn btn-pri" data-act="use-code" data-code="' + esc(d.kode) + '">' + ico('play_arrow', 'sm') + 'Mulai ujian sekarang</button></div>';
   else if (d.status === 'ditolak') {
     PAYIMG = null;
@@ -1164,6 +1218,8 @@ async function finishExam(auto) {
     const res = await api('finishExam', { sid: C.sid, answers: C.ans}, { anon: C.anon });
     ls.del('pf_active'); ls.del('pf_ans_' + C.sid); ls.del('pf_mk_' + C.sid);
     S.result = res; S.backTo = null; C = null; closeModal(); go('result');
+    if (!S.user) ls.setJ('pf_last_res', { sid: res.sid, judul: res.judul, ts: Date.now() });
+    setTimeout(() => pbPrompt(res), 450);
   } catch (e) {
     C.finishing = false; toast(e.message, 'error');
     C.timer = setInterval(tick, 1000); C.autoT = setInterval(() => { if (C && C.dirty) flushSave(); }, 15000);
@@ -1196,7 +1252,7 @@ function resultHtml(r) {
     '<div><h3 style="font-size:18px;margin-bottom:14px">Ringkasan Pengerjaan <span class="muted sm">(' + r.total + ' soal)</span></h3><div class="grid g4" style="gap:12px">' +
     [['Benar', r.benar, 'check_circle', 'green'], ['Salah', r.salah, 'cancel', 'red'], ['Kosong', r.kosong, 'remove_circle', 'purple'], ['Akurasi', acc + '%', 'percent', 'blue']].map(x => '<div class="glass stat-card" style="padding:16px"><div class="row between"><span class="k">' + x[0] + '</span>' + tile(x[2], x[3]) + '</div><div class="v" style="font-size:26px;margin:6px 0 0">' + x[1] + '</div></div>').join('') + '</div>' +
     '<div class="row gap-s wrapf" style="margin-top:18px">' + (r.review ? '<button class="btn btn-pri" data-act="to-review">' + ico('visibility', 'sm') + 'Lihat Pembahasan</button>' : '') + '<button class="btn btn-sec" data-act="print">' + ico('download', 'sm') + 'Cetak / PDF</button><button class="btn btn-ghost" data-act="res-back" data-to="' + back + '">' + (r.preview ? ico('restart_alt', 'sm') + 'Ulangi pratinjau' : ico('arrow_back', 'sm') + 'Kembali') + '</button></div></div></div>' +
-    '<section id="rv" class="mt-l">' + (r.review ? '<div class="glass pad"><div class="row between wrapf gap" style="margin-bottom:6px"><div><h2 style="font-size:22px">Matriks Soal &amp; Pembahasan</h2><p class="sm muted">Klik nomor soal untuk melihat jawaban, kunci, dan pembahasan.</p></div><div class="row gap-s wrapf" id="rv-chips"></div></div><div class="qmap" id="rv-map" style="margin:14px 0"></div><div id="rv-card"></div></div>' : (r.pembahasan === 'beli' ? '<div class="glass pad">' + empty('lock', 'Pembahasan belum dibuka', 'Pembahasan soal tersedia sebagai add-on seharga ' + rp(r.hargaPembahasan) + '. Skor Anda tetap tersimpan.') + '<div class="row gap-s wrapf" style="justify-content:center;margin-top:6px"><button class="btn btn-pri" data-act="pb-buy">' + ico('shopping_bag', 'sm') + 'Beli pembahasan ' + rp(r.hargaPembahasan) + '</button><button class="btn btn-sec" data-act="pb-refresh">' + ico('refresh', 'sm') + 'Cek ulang pembahasan</button></div></div>' : '<div class="glass pad">' + empty('lock', 'Pembahasan tidak ditampilkan', 'Admin menonaktifkan pembahasan untuk ujian ini. Skor Anda tetap tersimpan.') + '</div>')) + '</section></div>';
+    '<section id="rv" class="mt-l">' + (r.review ? '<div class="glass pad"><div class="row between wrapf gap" style="margin-bottom:6px"><div><h2 style="font-size:22px">Matriks Soal &amp; Pembahasan</h2><p class="sm muted">Klik nomor soal untuk melihat jawaban, kunci, dan pembahasan.</p></div><div class="row gap-s wrapf" id="rv-chips"></div></div><div class="qmap" id="rv-map" style="margin:14px 0"></div><div id="rv-card"></div></div>' : (r.pembahasan === 'beli' ? '<div class="glass pad">' + empty('lock', 'Pembahasan belum dibuka', 'Pembahasan soal tersedia sebagai add-on seharga ' + rp(r.hargaPembahasan) + '. Skor Anda tetap tersimpan.') + '<div class="row gap-s wrapf" style="justify-content:center;margin-top:6px"><button class="btn btn-pri" data-act="pb-buy">' + ico('shopping_bag', 'sm') + 'Beli pembahasan ' + rp(r.hargaPembahasan) + '</button><button class="btn btn-sec" data-act="pb-refresh">' + ico('refresh', 'sm') + 'Cek ulang pembahasan</button></div><div class="pb-code"><span class="sm muted">Sudah beli? Masukkan kode pembahasan Anda:</span><div class="row gap-s wrapf"><input class="inp" id="pb-kode" placeholder="PF-XXXX-XXXX" maxlength="30" autocomplete="off" data-enter="pb-kode-go" style="text-transform:uppercase;max-width:220px"><button class="btn btn-sec" data-act="pb-kode-go">' + ico('lock_open', 'sm') + 'Buka pembahasan</button></div></div></div>' : '<div class="glass pad">' + empty('lock', 'Pembahasan tidak ditampilkan', 'Admin menonaktifkan pembahasan untuk ujian ini. Skor Anda tetap tersimpan.') + '</div>')) + '</section></div>';
 }
 function rvList() { return S.result.review.map((x, i) => ({ x: x, i: i })).filter(o => S.rv.f === 'all' || (S.rv.f === 'benar' && o.x.benar === true) || (S.rv.f === 'salah' && o.x.benar === false) || (S.rv.f === 'kosong' && o.x.benar === null)); }
 async function printResult() {
@@ -1689,7 +1745,7 @@ function qeShell() {
     '<label class="lbl" for="qe-gambar">Gambar ilustrasi (opsional)</label><div class="row gap-s"><input class="inp grow" id="qe-gambar" placeholder="https://... (URL gambar) atau unggah" maxlength="500"><button class="btn btn-sec" type="button" data-act="upload" data-target="qe-gambar" data-kind="soal" data-mode="set">' + ico('upload', 'sm') + 'Unggah</button></div></div>' +
     '<div class="glass pad hide" id="qe-bsbox" style="margin-bottom:20px"><div class="row between wrapf gap" style="margin-bottom:6px"><h3 class="row gap-s" style="font-size:17px">' + ico('fact_check') + 'Pernyataan Benar / Salah</h3><span class="xs muted" id="qe-bs-cnt"></span></div><p class="sm muted" style="margin-bottom:12px">Siswa menilai tiap pernyataan Benar atau Salah lewat tabel centang. Tambah pernyataan sebanyak yang diperlukan (2 sampai ' + BS_MAX + '), lalu pilih kunci tiap baris. Soal dianggap benar bila semua baris benar.</p><div id="qe-bs-list"></div><button type="button" class="btn btn-sec s" id="qe-bs-add" data-act="qe-bs-add">' + ico('add', 'sm') + 'Tambah pernyataan</button></div>' +
     '<div class="glass pad" id="qe-optbox" style="margin-bottom:20px"><div class="row between wrapf gap" style="margin-bottom:6px"><h3 class="row gap-s" style="font-size:17px">' + ico('checklist') + 'Pilihan jawaban &amp; kunci</h3><span class="xs muted" id="qe-keyhint"></span></div><p class="sm muted" style="margin-bottom:12px">Opsi A dan B wajib. Opsi C-E opsional. Klik huruf untuk memilih kunci. Opsi boleh berupa rumus, gambar, atau tabel.</p><div id="qe-opts">' + ['A', 'B', 'C', 'D', 'E'].map(k => '<div class="opt-row" id="qr-' + k + '"><button type="button" class="ltr" data-act="qe-key" data-k="' + k + '" aria-label="Jadikan kunci ' + k + '" title="Klik untuk menjadikan kunci">' + k + '</button><textarea class="inp qe-f grow" rows="1" id="qe-o' + k + '" placeholder="Opsi ' + k + (k === 'E' ? ' (opsional)' : '') + ' - boleh rumus atau tabel" maxlength="3000"></textarea><button type="button" class="icon-btn" data-act="tbl-open" data-target="qe-o' + k + '" aria-label="Sisipkan tabel pada opsi ' + k + '" title="Sisipkan tabel">' + ico('table_chart') + '</button><button type="button" class="icon-btn" data-act="upload" data-target="qe-o' + k + '" data-kind="soal" data-mode="append" aria-label="Unggah gambar opsi ' + k + '" title="Sisipkan gambar">' + ico('image') + '</button></div>').join('') + '</div></div>' +
-    '<div class="glass pad"><h3 class="row gap-s" style="font-size:17px;margin-bottom:10px">' + ico('lightbulb') + 'Pembahasan (tampil setelah ujian)</h3><textarea class="inp qe-f" id="qe-pemb" rows="4" maxlength="3000" placeholder="Uraikan langkah penyelesaian. Boleh memakai LaTeX."></textarea></div>' +
+    '<div class="glass pad"><h3 class="row gap-s" style="font-size:17px;margin-bottom:10px">' + ico('lightbulb') + 'Pembahasan (tampil setelah ujian)</h3><div class="fmt-bar"><button type="button" class="btn btn-sec s" data-act="tbl-open" data-target="qe-pemb">' + ico('table_chart', 'sm') + 'Tabel</button><button type="button" class="btn btn-sec s" data-act="upload" data-target="qe-pemb" data-kind="soal" data-mode="append">' + ico('image', 'sm') + 'Sisipkan gambar</button></div><textarea class="inp qe-f" id="qe-pemb" rows="5" maxlength="3000" placeholder="Uraikan langkah penyelesaian. Boleh memakai LaTeX."></textarea><p class="xs muted" style="margin-top:6px">Gambar bisa diunggah dengan tombol di atas, atau tempel <b>URL gambar</b> pada barisnya sendiri (satu URL per baris). Tautan tanpa ekstensi .jpg/.png juga dicoba ditampilkan sebagai gambar; bila gagal, tampil sebagai tautan.</p></div>' +
     '<div class="qe-savebar"><span class="sm muted" id="qe-savehint">' + (QE.cur >= 0 ? 'Mengedit soal nomor ' + (QE.cur + 1) : 'Soal baru') + '</span><div class="row gap-s"><button class="btn btn-sec" data-act="qe-save-new">' + ico('library_add', 'sm') + 'Simpan &amp; soal baru</button><button class="btn btn-pri" data-act="qe-save">' + ico('save', 'sm') + 'Simpan soal</button></div></div></div>' +
     '<div style="position:sticky;top:84px"><div class="glass pad" style="margin-bottom:20px"><div class="row between gap-s" style="margin-bottom:10px"><h3 style="font-size:17px" class="row gap-s">' + ico('visibility') + 'Pratinjau tampilan siswa</h3><button class="btn btn-sec s" data-act="qe-pv-full" title="Buka layar ujian sungguhan (laptop, tablet, HP) untuk soal ini">' + ico('fullscreen', 'sm') + 'Layar penuh</button></div><div id="qe-pv"></div></div>' +
     '<div class="glass pad"><div class="row between" style="margin-bottom:10px"><h3 style="font-size:17px" class="row gap-s">' + ico('grid_view') + 'Navigasi soal</h3><span class="xs muted">' + QE.qs.length + ' soal</span></div><div class="qmap" id="qe-map"></div><button class="btn btn-sec block" style="margin-top:14px" data-act="qe-new">' + ico('add', 'sm') + 'Tambah soal ke-' + (QE.qs.length + 1) + '</button></div></div></div>';
@@ -2633,6 +2689,12 @@ const ACT = {
     if (to === 'a-exams' && RS.id) run(null, async () => { RS.sel.clear(); RS.data = await api('resultsList', { idUjian: RS.id }); resultsOpen(); });
   },
   'pb-buy': () => { const r = S.result; if (!r) return; buyModal(r.idUjian, { kode: r.kodeRedeem, wa: r.wa, nama: r.nama }, r); },
+  'pb-modal': () => { closeModal(); pbModal(); },
+  'pbm-go': el => run(el, () => { const k = val('pbm-kode').trim().toUpperCase(); if (!k) { toast('Masukkan kode pembahasan.', 'error'); return Promise.resolve(); } return pembOpen(k); }),
+  'check-pay-x': () => { closeModal(); checkPayModal(); },
+  'pb-open': el => run(el, () => openResultSid(el.dataset.sid)),
+  'open-last-res': el => run(el, async () => { const r = ls.getJ('pf_last_res', null); if (r && r.sid) await openResultSid(r.sid); }),
+  'pb-kode-go': el => run(el, () => { const k = val('pb-kode').trim().toUpperCase(); if (!k) { toast('Masukkan kode pembahasan.', 'error'); return Promise.resolve(); } return pembOpen(k); }),
   'pb-refresh': el => run(el, async () => { const r = await api('getResult', { sid: S.result.sid }, { anon: true }); S.result = r; go('result'); toast(r.pembahasan === 'ada' ? 'Pembahasan terbuka.' : 'Pembayaran belum diverifikasi admin.', r.pembahasan === 'ada' ? 'success' : 'info'); }),
   'to-review': () => { const r = $('#rv'); if (r) r.scrollIntoView({ behavior: 'smooth', block: 'start' }); },
   'rv-f': el => { S.rv.f = el.dataset.f; paintReview(); },

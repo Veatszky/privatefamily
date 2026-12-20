@@ -14,7 +14,7 @@
 const TZ = 'Asia/Jakarta';
 const SESSION_TTL = 21600; // 6 jam (cache progres ujian)
 const TOKEN_TTL_MS = 12 * 3600 * 1000; // masa berlaku token login
-const APP_VERSION = '2.4.0';
+const APP_VERSION = '2.5.0';
 const PUB_CACHE_KEY = 'pf_pub_v1';
 const JENJANG = ['SD', 'SMP', 'SMA', 'SMK'];
 const JENJANG_BANK = ['SD', 'SMP', 'SMA', 'SMK', '4 SD', '5 SD', '6 SD', '7 SMP', '8 SMP', '9 SMP', '10 SMA', '11 SMA', '12 SMA', '10 SMK', '11 SMK', '12 SMK'];
@@ -43,7 +43,7 @@ const SCHEMA = {
   /* Wacana bersama: satu bacaan dipakai beberapa soal (mis. Wacana A untuk soal 1-5). Soal menautkannya lewat kolom idWacana. */
   Wacana: ['id', 'judul', 'isi', 'createdAt'],
   Hasil: ['id', 'peserta', 'idPeserta', 'namaPeserta', 'idUjian', 'jawaban', 'skor', 'benar', 'salah', 'kosong', 'mulai', 'selesai', 'status', 'kodeRedeem', 'wa'],
-  Kode_Redeem: ['kode', 'idUjian', 'status', 'dipakaiOleh', 'tglPakai', 'idPembayaran', 'createdAt', 'pembahasan'],
+  Kode_Redeem: ['kode', 'idUjian', 'status', 'dipakaiOleh', 'tglPakai', 'idPembayaran', 'createdAt', 'pembahasan', 'tipe', 'kodeRef', 'wa'],
   Pembayaran_Ujian: ['id', 'nama', 'wa', 'idUjian', 'nominal', 'buktiUrl', 'status', 'kode', 'catatan', 'createdAt', 'verifiedAt', 'voucher', 'potongan', 'trfNama', 'trfTgl', 'trfJam', 'trfMetode', 'pembahasan', 'tipe', 'kodeRef'],
   Paket: ['id', 'judul', 'deskripsi', 'harga', 'idUjian', 'status', 'urutan', 'createdAt'],
   Voucher: ['kode', 'nominal', 'status', 'idPembayaran', 'dipakaiOleh', 'tglPakai', 'createdAt'],
@@ -227,6 +227,28 @@ function ensureSetup_() {
     /* sekali saja setelah pembaruan: wacana lama (teks per soal) dipindah ke sheet Wacana, teks yang sama digabung jadi satu wacana bersama */
     try { withLock_(wacanaSync_); setProp_('MIG_WACANA', '1'); } catch (e) { Logger.log('Migrasi wacana ditunda: ' + e); }
   }
+  if (prop_('MIG_PEMB') !== '1') {
+    /* sekali saja: pembelian pembahasan lama yang sudah disetujui diberi kode redeem pembahasan sendiri */
+    try { withLock_(pembKodeMigrasi_); setProp_('MIG_PEMB', '1'); } catch (e) { Logger.log('Migrasi kode pembahasan ditunda: ' + e); }
+  }
+}
+
+/** Buat kode redeem "pembahasan" untuk satu pembayaran upgrade (membuka hasil ujian + pembahasan kapan saja, tanpa mengulang ujian). */
+function pembKodeBuat_(x, kt, have) {
+  const kode = newCode_(have);
+  append_('Kode_Redeem', [{ kode: kode, idUjian: x.idUjian, status: 'tersedia', dipakaiOleh: '', tglPakai: '', idPembayaran: x.id, createdAt: nowIso_(), pembahasan: 'ya', tipe: 'pembahasan', kodeRef: x.kodeRef || '', wa: x.wa || '' }]);
+  return kode;
+}
+function pembKodeMigrasi_() {
+  const t = readTable_('Pembayaran_Ujian'), kt = readTable_('Kode_Redeem');
+  const have = {}; kt.rows.forEach(function (r) { have[String(r.kode)] = true; });
+  t.rows.forEach(function (x) {
+    if (x.tipe !== 'upgrade' || x.status !== 'disetujui') return;
+    const cur = kt.rows.find(function (r) { return String(r.kode) === String(x.kode) && r.tipe === 'pembahasan'; });
+    if (cur) return;
+    const kode = pembKodeBuat_(x, kt, have);
+    updateRow_(t, x, { kode: kode });
+  });
 }
 
 /**
@@ -808,7 +830,7 @@ function payCalc_(p) {
     if (ex.akses === 'berbayar') {
       kodeRef = str_(p.kode, 30).toUpperCase();
       const kr = readTable_('Kode_Redeem').rows.find(function (r) { return String(r.kode).toUpperCase() === kodeRef; });
-      if (!kr || String(kr.idUjian) !== String(ex.id)) throw new Error('Kode redeem tidak valid untuk ujian ini.');
+      if (!kr || String(kr.idUjian) !== String(ex.id) || kr.tipe === 'pembahasan') throw new Error('Kode redeem tidak valid untuk ujian ini.');
       if (String(kr.pembahasan) === 'ya') throw new Error('Kode ini sudah memiliki pembahasan.');
     }
     return { item: { id: ex.id, judul: ex.judul }, harga: 0, extra: hargaPemb_(ex), upgrade: true, kodeRef: kodeRef, total: hargaPemb_(ex) };
@@ -885,6 +907,10 @@ function redeemInfo_(p) {
   const kode = str_(p.kode, 30).toUpperCase();
   const kr = readTable_('Kode_Redeem').rows.find(function (r) { return String(r.kode).toUpperCase() === kode; });
   if (!kr) throw new Error('Kode redeem tidak valid.');
+  if (kr.tipe === 'pembahasan') {
+    const exp = byId_(readTable_('Ujian'), kr.idUjian);
+    return { paket: false, pembahasan: true, idUjian: exp.id, judul: exp.judul, status: kr.status };
+  }
   if (!isPaket_(kr.idUjian)) {
     const ex = byId_(readTable_('Ujian'), kr.idUjian);
     return { paket: false, idUjian: ex.id, judul: ex.judul, status: kr.status };
@@ -1152,6 +1178,7 @@ function startExam_(p, sess) {
   if (!idUjian && p.kode) {
     const kr = readTable_('Kode_Redeem').rows.find(function (r) { return String(r.kode).toUpperCase() === str_(p.kode, 30).toUpperCase(); });
     if (!kr) throw new Error('Kode redeem tidak valid.');
+    if (kr.tipe === 'pembahasan') throw new Error('Kode ini untuk membuka hasil ujian dan pembahasan, bukan untuk memulai ujian.');
     if (isPaket_(kr.idUjian)) throw new Error('Pilih ujian dari paket Anda.');
     idUjian = kr.idUjian;
   }
@@ -1203,7 +1230,7 @@ function startExam_(p, sess) {
         return sessionPayload_(h2, ex, soalList, {});
       }
       const kr = kt.rows.find(function (r) { return String(r.kode).toUpperCase() === kode && String(r.idUjian) === String(ex.id); });
-      if (!kr) throw new Error('Kode redeem tidak valid untuk ujian ini.');
+      if (!kr || kr.tipe === 'pembahasan') throw new Error(kr ? 'Kode ini untuk membuka hasil ujian dan pembahasan, bukan untuk memulai ujian.' : 'Kode redeem tidak valid untuk ujian ini.');
       const running = hasil.rows.find(function (h) { return h.kodeRedeem === kode && h.status === 'berjalan'; });
       if (running) return resumeFromRow_(running, ex, soalList);
       if (kr.status !== 'tersedia') throw new Error('Kode redeem sudah digunakan.');
@@ -1330,6 +1357,23 @@ function finishExam_(p) {
     h.selesai = fin;
     return resultPayload_(h, ex, soalList, answers);
   });
+}
+
+/** Kode redeem pembahasan -> daftar hasil ujian milik pembeli (tanpa halaman hasil lama). Pembahasan terbuka lewat getResult. */
+function pembahasanOpen_(p) {
+  const kode = str_(p.kode, 30).toUpperCase();
+  const kr = readTable_('Kode_Redeem').rows.find(function (r) { return String(r.kode).toUpperCase() === kode; });
+  if (!kr || kr.tipe !== 'pembahasan') throw new Error('Kode pembahasan tidak valid.');
+  const ex = byId_(readTable_('Ujian'), kr.idUjian);
+  const ref = String(kr.kodeRef || '').toUpperCase(), wk = waKey_(kr.wa);
+  const list = readTable_('Hasil').rows.filter(function (h) {
+    if (h.status !== 'selesai' || String(h.idUjian) !== String(ex.id)) return false;
+    if (ref && String(h.kodeRedeem || '').toUpperCase() === ref) return true;
+    return wk.length >= 9 && waKey_(h.wa) === wk;
+  }).sort(function (a, b) { return String(b.selesai).localeCompare(String(a.selesai)); })
+    .map(function (h) { return { sid: h.id, nama: h.namaPeserta, selesai: h.selesai, skor: num_(h.skor) }; });
+  if (!list.length) throw new Error('Belum ada hasil ujian "' + ex.judul + '" yang cocok dengan kode ini. Pastikan ujian sudah diselesaikan dengan nomor WhatsApp atau kode akses yang sama saat membeli pembahasan.');
+  return { judul: ex.judul, hasil: list };
 }
 
 function getResult_(p) {
@@ -2074,8 +2118,10 @@ function paymentApprove_(p) {
         const kr = kt.rows.find(function (r) { return String(r.kode).toUpperCase() === String(x.kodeRef).toUpperCase(); });
         if (kr) updateRow_(kt, kr, { pembahasan: 'ya' });
       }
-      updateRow_(t, x, { status: 'disetujui', kode: x.kodeRef || '', verifiedAt: nowIso_() });
-      return { kode: x.kodeRef || '' };
+      const have0 = {}; kt.rows.forEach(function (r) { have0[String(r.kode)] = true; });
+      const kodeP = pembKodeBuat_(x, kt, have0);
+      updateRow_(t, x, { status: 'disetujui', kode: kodeP, verifiedAt: nowIso_() });
+      return { kode: kodeP };
     }
     const have = {};
     kt.rows.forEach(function (r) { have[String(r.kode)] = true; });
@@ -2098,7 +2144,7 @@ function paymentReject_(p) {
 function codesList_() {
   const titles = titlesAll_();
   return readTable_('Kode_Redeem').rows.map(function (r) {
-    return { kode: r.kode, idUjian: r.idUjian, judul: titles[r.idUjian] || '-', status: r.status, dipakaiOleh: r.dipakaiOleh, tglPakai: r.tglPakai, idPembayaran: r.idPembayaran };
+    return { kode: r.kode, idUjian: r.idUjian, judul: (titles[r.idUjian] || '-') + (r.tipe === 'pembahasan' ? ' (kode pembahasan)' : ''), status: r.status, dipakaiOleh: r.dipakaiOleh, tglPakai: r.tglPakai, idPembayaran: r.idPembayaran };
   }).reverse();
 }
 
@@ -2357,6 +2403,7 @@ const ROUTES = {
   saveProgress: ['public', saveProgress_],
   finishExam: ['public', finishExam_],
   getResult: ['public', getResult_],
+  pembahasanOpen: ['public', pembahasanOpen_],
   me: ['user', me_],
   logout: ['user', logout_],
   changePassword: ['user', changePassword_],
