@@ -14,7 +14,7 @@
 const TZ = 'Asia/Jakarta';
 const SESSION_TTL = 21600; // 6 jam (cache progres ujian)
 const TOKEN_TTL_MS = 12 * 3600 * 1000; // masa berlaku token login
-const APP_VERSION = '2.6.0';
+const APP_VERSION = '2.7.0';
 const PUB_CACHE_KEY = 'pf_pub_v1';
 const JENJANG = ['SD', 'SMP', 'SMA', 'SMK'];
 const JENJANG_BANK = ['SD', 'SMP', 'SMA', 'SMK', '4 SD', '5 SD', '6 SD', '7 SMP', '8 SMP', '9 SMP', '10 SMA', '11 SMA', '12 SMA', '10 SMK', '11 SMK', '12 SMK'];
@@ -762,8 +762,8 @@ function paketPub_(pubExams) {
     .sort(function (a, b) { return num_(a.urutan) - num_(b.urutan); })
     .map(function (r) {
       const exs = paketIds_(r).map(function (i) { return map[i]; }).filter(function (e) { return e && e.akses === 'berbayar'; });
-      let normal = 0; exs.forEach(function (e) { normal += num_(e.harga); });
-      return { id: r.id, judul: r.judul, deskripsi: r.deskripsi, harga: num_(r.harga), normal: normal, exams: exs.map(function (e) { return { id: e.id, judul: e.judul, durasi: e.durasi, jumlahSoal: e.jumlahSoal, jenjang: e.jenjang }; }) };
+      let normal = 0, pemb = 0, pembN = 0; exs.forEach(function (e) { normal += num_(e.harga); if (e.tampilPembahasan !== 'tidak') pembN++; if (e.tampilPembahasan === 'beli') pemb += num_(e.hargaPembahasan); });
+      return { id: r.id, judul: r.judul, deskripsi: r.deskripsi, harga: num_(r.harga), normal: normal, pembahasan: pemb, pembahasanN: pembN, exams: exs.map(function (e) { return { id: e.id, judul: e.judul, durasi: e.durasi, jumlahSoal: e.jumlahSoal, jenjang: e.jenjang }; }) };
     }).filter(function (p) { return p.exams.length > 0; });
 }
 
@@ -962,7 +962,8 @@ function redeemInfo_(p) {
   }
   if (!isPaket_(kr.idUjian)) {
     const ex = byId_(readTable_('Ujian'), kr.idUjian);
-    return { paket: false, idUjian: ex.id, judul: ex.judul, status: kr.status };
+    const run = readTable_('Hasil').rows.some(function (h) { return String(h.kodeRedeem || '').toUpperCase() === kode && h.status === 'berjalan'; });
+    return { paket: false, idUjian: ex.id, judul: ex.judul, status: kr.status, berjalan: run };
   }
   const pk = byId_(readTable_('Paket'), kr.idUjian);
   const ut = readTable_('Ujian').rows, soal = readTable_('Soal').rows;
@@ -971,7 +972,7 @@ function redeemInfo_(p) {
     const h = hs.filter(function (x) { return x.idUjian === u.id; })[0];
     return { id: u.id, judul: u.judul, durasi: num_(u.durasi), jumlahSoal: soal.filter(function (s) { return s.idUjian === u.id; }).length, status: h ? (h.status === 'selesai' ? 'selesai' : 'berjalan') : 'tersedia' };
   });
-  return { paket: true, judul: pk.judul, exams: exams };
+  return { paket: true, judul: pk.judul, exams: exams, selesai: exams.some(function (e) { return e.status === 'selesai'; }) };
 }
 
 function resubmitPayment_(p) {
@@ -1408,24 +1409,65 @@ function finishExam_(p) {
   });
 }
 
-/** Kode redeem pembahasan -> daftar hasil ujian milik pembeli (tanpa halaman hasil lama). Pembahasan terbuka lewat getResult. */
+/**
+ * Menu "Buka Pembahasan": satu pintu untuk tiga jenis kode.
+ *  - kode pembahasan   : hasil ujian pembeli, pembahasan terbuka
+ *  - kode akses ujian  : hasil ujian yang sudah dikerjakan; bila pembahasan belum dibeli -> status 'belum_beli' + data pembelian
+ *  - kode paket bundling: hasil semua ujian paket yang sudah selesai; pembahasan sudah termasuk di paket
+ * Mengembalikan { jenis, kode, judul, status: 'terbuka'|'belum_beli', hasil:[{sid,nama,selesai,skor,judul,idUjian,terbuka}], beli, sisa }.
+ */
 function pembahasanOpen_(p) {
   const kode = str_(p.kode, 30).toUpperCase();
   const kr = readTable_('Kode_Redeem').rows.find(function (r) { return String(r.kode).toUpperCase() === kode; });
-  if (!kr) throw new Error('Kode pembahasan tidak valid.');
+  if (!kr) throw new Error('Kode tidak ditemukan. Periksa kembali kode redeem Anda.');
+  const hs = readTable_('Hasil').rows;
+  const ut = readTable_('Ujian');
+  const row = function (h, ex) { return { sid: h.id, nama: h.namaPeserta, selesai: h.selesai, skor: num_(h.skor), judul: ex.judul, idUjian: ex.id, terbuka: pembahasanAkses_(h, ex) }; };
+  const byDone = function (a, b) { return String(b.selesai).localeCompare(String(a.selesai)); };
+
+  /* ---- paket bundling ---- */
+  if (isPaket_(kr.idUjian)) {
+    const pk = byId_(readTable_('Paket'), kr.idUjian);
+    const ids = paketIds_(pk);
+    const mine = hs.filter(function (h) { return String(h.kodeRedeem || '').toUpperCase() === kode && h.status === 'selesai'; });
+    if (!mine.length) throw new Error('Kode paket ini belum dipakai menyelesaikan ujian apa pun. Masukkan kode di kolom "Gunakan kode" pada Katalog Ujian untuk mulai mengerjakan.');
+    const list = mine.map(function (h) { const ex = byId_(ut, h.idUjian); return row(h, ex); }).sort(byDone);
+    const done = {}; mine.forEach(function (h) { done[h.idUjian] = true; });
+    return { jenis: 'paket', kode: kode, judul: pk.judul, status: 'terbuka', hasil: list, beli: null, sisa: ids.filter(function (i) { return !done[i]; }).length };
+  }
+
   const isP = kr.tipe === 'pembahasan';
-  /* kode akses ujian berbayar yang sudah memuat pembahasan juga boleh dipakai di sini */
-  if (!isP && (isPaket_(kr.idUjian) || String(kr.pembahasan) !== 'ya')) throw new Error('Kode ini belum memiliki pembahasan. Beli pembahasan dulu, lalu pakai kode pembahasan yang Anda terima.');
-  const ex = byId_(readTable_('Ujian'), kr.idUjian);
-  const ref = isP ? String(kr.kodeRef || '').toUpperCase() : String(kr.kode).toUpperCase(), wk = isP ? waKey_(kr.wa) : '';
-  const list = readTable_('Hasil').rows.filter(function (h) {
-    if (h.status !== 'selesai' || String(h.idUjian) !== String(ex.id)) return false;
-    if (ref && String(h.kodeRedeem || '').toUpperCase() === ref) return true;
-    return wk.length >= 9 && waKey_(h.wa) === wk;
-  }).sort(function (a, b) { return String(b.selesai).localeCompare(String(a.selesai)); })
-    .map(function (h) { return { sid: h.id, nama: h.namaPeserta, selesai: h.selesai, skor: num_(h.skor) }; });
-  if (!list.length) throw new Error('Belum ada hasil ujian "' + ex.judul + '" yang cocok dengan kode ini. Pastikan ujian sudah diselesaikan dengan nomor WhatsApp atau kode akses yang sama saat membeli pembahasan.');
-  return { judul: ex.judul, hasil: list };
+  const ex = byId_(ut, kr.idUjian);
+  const pm = pembMode_(ex);
+
+  /* ---- kode pembahasan ---- */
+  if (isP) {
+    const ref = String(kr.kodeRef || '').toUpperCase(), wk = waKey_(kr.wa);
+    const list = hs.filter(function (h) {
+      if (h.status !== 'selesai' || String(h.idUjian) !== String(ex.id)) return false;
+      if (ref && String(h.kodeRedeem || '').toUpperCase() === ref) return true;
+      return wk.length >= 9 && waKey_(h.wa) === wk;
+    }).map(function (h) { return row(h, ex); }).sort(byDone);
+    if (!list.length) throw new Error('Belum ada hasil ujian "' + ex.judul + '" yang cocok dengan kode ini. Pastikan ujian sudah diselesaikan dengan nomor WhatsApp atau kode akses yang sama saat membeli pembahasan.');
+    return { jenis: 'pembahasan', kode: kode, judul: ex.judul, status: 'terbuka', hasil: list, beli: null, sisa: 0 };
+  }
+
+  /* ---- kode akses ujian (berbayar) ---- */
+  if (pm === 'tidak') throw new Error('Ujian "' + ex.judul + '" memang tidak menyediakan pembahasan soal.');
+  const mine = hs.filter(function (h) { return String(h.kodeRedeem || '').toUpperCase() === kode; });
+  const done = mine.filter(function (h) { return h.status === 'selesai'; });
+  if (!done.length) {
+    if (mine.some(function (h) { return h.status === 'berjalan'; })) throw new Error('Ujian "' + ex.judul + '" dengan kode ini masih berjalan. Lanjutkan dan selesaikan ujiannya dulu lewat kolom "Gunakan kode" di Katalog Ujian.');
+    throw new Error('Kode ini belum dipakai mengerjakan ujian "' + ex.judul + '". Masukkan di kolom "Gunakan kode" pada Katalog Ujian untuk mulai.');
+  }
+  const list = done.map(function (h) { return row(h, ex); }).sort(byDone);
+  const punya = list.every(function (r) { return r.terbuka; });
+  const harga = hargaPemb_(ex);
+  const last = done[0];
+  return {
+    jenis: 'akses', kode: kode, judul: ex.judul, status: punya ? 'terbuka' : 'belum_beli', hasil: list, sisa: 0,
+    beli: (!punya && pm === 'beli' && harga > 0) ? { idUjian: ex.id, judul: ex.judul, harga: harga, kode: kode, wa: String(last.wa || ''), nama: String(last.namaPeserta || '') } : null
+  };
 }
 
 function getResult_(p) {

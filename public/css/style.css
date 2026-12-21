@@ -743,3 +743,12 @@ img.qtry{min-height:0}
 .pg-b.on{background:var(--pri);border-color:var(--pri);color:#fff}
 .pg-b:disabled{opacity:.4;cursor:not-allowed}
 .pg-gap{color:var(--muted);padding:0 2px}
+/* ---- Buka Pembahasan: penjelasan jenis kode & keterangan paket ---- */
+.pb-how{margin-top:12px;padding:12px 14px;border-radius:14px;background:var(--tint2)}
+.pb-how-t{font-weight:800;font-size:13px;margin-bottom:8px}
+.pb-how ul{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.pb-how li{display:flex;gap:8px;align-items:flex-start;font-size:13px;line-height:1.45;color:var(--muted)}
+.pb-how li .ms{color:var(--pri);flex:none;margin-top:1px}
+.pb-how li b{color:var(--text)}
+.pk-pemb{display:flex;gap:8px;align-items:flex-start;margin:2px 0 12px;padding:9px 12px;border-radius:12px;background:color-mix(in srgb,var(--ok,#16a34a) 12%,transparent);font-size:13px;line-height:1.4}
+.pk-pemb .ms{color:var(--ok,#16a34a);flex:none}
