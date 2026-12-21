@@ -14,7 +14,7 @@
 const TZ = 'Asia/Jakarta';
 const SESSION_TTL = 21600; // 6 jam (cache progres ujian)
 const TOKEN_TTL_MS = 12 * 3600 * 1000; // masa berlaku token login
-const APP_VERSION = '2.7.0';
+const APP_VERSION = '2.8.0';
 const PUB_CACHE_KEY = 'pf_pub_v1';
 const JENJANG = ['SD', 'SMP', 'SMA', 'SMK'];
 const JENJANG_BANK = ['SD', 'SMP', 'SMA', 'SMK', '4 SD', '5 SD', '6 SD', '7 SMP', '8 SMP', '9 SMP', '10 SMA', '11 SMA', '12 SMA', '10 SMK', '11 SMK', '12 SMK'];
@@ -34,6 +34,7 @@ function examFits_(e, u) {
 /** Skema semua sheet (urutan kolom = urutan header di Spreadsheet). */
 const SCHEMA = {
   AppConfig: ['Key', 'Value', 'Description'],
+  AntrianNotif: ['id', 'tujuan', 'nama', 'pesan', 'event', 'refId', 'status', 'percobaan', 'respon', 'createdAt', 'sentAt'],
   Users: ['id', 'nama', 'role', 'jenjang', 'kelas', 'wa', 'username', 'passHash', 'status', 'spp', 'createdAt', 'program'],
   Absensi: ['id', 'idSiswa', 'tanggal', 'status', 'catatan', 'createdAt'],
   Tagihan: ['id', 'idSiswa', 'bulan', 'nominal', 'status', 'tglBayar', 'linkBukti', 'catatan', 'createdAt', 'spp', 'biayaLain', 'rincian', 'diskon', 'diskonTipe', 'diskonNilai', 'tolak', 'buktiAt', 'trfNama', 'trfTgl', 'trfJam', 'trfMetode'],
@@ -948,6 +949,7 @@ function submitPayment_(p) {
     }
     append_('Pembayaran_Ujian', [{ id: id, nama: nama, wa: wa, idUjian: ex.id, nominal: harga - pot, buktiUrl: up.url, status: 'menunggu', kode: '', catatan: '', createdAt: nowIso_(), verifiedAt: '', voucher: kodeV, potongan: pot , trfMetode: trf.trfMetode, trfNama: trf.trfNama, trfTgl: trf.trfTgl, trfJam: trf.trfJam, pembahasan: c.extra > 0 ? 'ya' : '', tipe: c.upgrade ? 'upgrade' : '', kodeRef: c.kodeRef }]);
   });
+  try { notif_('PEMBELIAN_ADMIN', 'ADMIN', payVarsRow_(byId_(readTable_('Pembayaran_Ujian'), id), false), id); notif_('PEMBELIAN_PEMBELI', wa, { id: id, nama: nama, judul: notifJudul_(ex.id), nominal: rpNotif_(total) }, id); } catch (e) { Logger.log('notif submitPayment: ' + e); }
   return { id: id };
 }
 
@@ -991,6 +993,7 @@ function resubmitPayment_(p) {
     const old = driveIdsIn_([r2.buktiUrl]);
     updateRow_(t2, r2, { buktiUrl: up.url, status: 'menunggu', catatan: '', verifiedAt: '', trfMetode: trf.trfMetode, trfNama: trf.trfNama, trfTgl: trf.trfTgl, trfJam: trf.trfJam });
     trashUnreferenced_(old);
+    try { const rr = byId_(readTable_('Pembayaran_Ujian'), r2.id); notif_('PEMBELIAN_ADMIN', 'ADMIN', payVarsRow_(rr, true), rr.id); notif_('PEMBELIAN_PEMBELI', rr.wa, { id: rr.id, nama: rr.nama, judul: notifJudul_(rr.idUjian), nominal: rpNotif_(rr.nominal) }, rr.id); } catch (e) { Logger.log('notif resubmit: ' + e); }
     return { id: r2.id };
   });
 }
@@ -1755,7 +1758,8 @@ function billingMark_(p) {
   return withLock_(function () {
     const t = readTable_('Tagihan');
     const b = byId_(t, p.id);
-    const lunas = p.status === 'lunas';
+    const lunas = p.status === 'lunas', sebelumnya = b.status;
+    if (lunas && sebelumnya !== 'lunas') { const sw = notifSiswa_(b.idSiswa); notif_('TAGIHAN_LUNAS', sw.wa, { nama: sw.nama, bulan: bulanNotif_(b.bulan), nominal: rpNotif_(b.nominal) }, b.id); }
     updateRow_(t, b, { status: lunas ? 'lunas' : 'belum', tglBayar: lunas ? (str_(p.tglBayar, 10) || todayStr_()) : '', linkBukti: str_(p.linkBukti, 300) || b.linkBukti });
     return true;
   });
@@ -1791,6 +1795,7 @@ function billingProof_(p, sess) {
     const old = driveIdsIn_([b.linkBukti]);
     updateRow_(t, b, { linkBukti: up.url, status: 'menunggu', tolak: '', buktiAt: nowIso_(), trfMetode: trf.trfMetode, trfNama: trf.trfNama, trfTgl: trf.trfTgl, trfJam: trf.trfJam });
     trashUnreferenced_(old);
+    try { const sw = notifSiswa_(b.idSiswa), nv = { nama: sw.nama, bulan: bulanNotif_(b.bulan), nominal: rpNotif_(b.nominal) }; notif_('TAGIHAN_BAYAR_ADMIN', 'ADMIN', nv, b.id); notif_('TAGIHAN_BAYAR_SISWA', sw.wa, nv, b.id); } catch (e) { Logger.log('notif tagihan: ' + e); }
     return true;
   });
 }
@@ -1801,8 +1806,10 @@ function billingReject_(p) {
     const t = readTable_('Tagihan');
     const b = byId_(t, p.id);
     const old = driveIdsIn_([b.linkBukti]);
-    updateRow_(t, b, { status: 'belum', linkBukti: '', tolak: str_(p.catatan, 200) || 'Bukti tidak sesuai.', buktiAt: '' });
+    const alasan = str_(p.catatan, 200) || 'Bukti tidak sesuai.';
+    updateRow_(t, b, { status: 'belum', linkBukti: '', tolak: alasan, buktiAt: '' });
     trashUnreferenced_(old);
+    const sw = notifSiswa_(b.idSiswa); notif_('TAGIHAN_TOLAK', sw.wa, { nama: sw.nama, bulan: bulanNotif_(b.bulan), catatan: alasan }, b.id);
     return true;
   });
 }
@@ -2217,6 +2224,7 @@ function paymentApprove_(p) {
       const have0 = {}; kt.rows.forEach(function (r) { have0[String(r.kode)] = true; });
       const kodeP = pembKodeBuat_(x, kt, have0);
       updateRow_(t, x, { status: 'disetujui', kode: kodeP, verifiedAt: nowIso_() });
+      notif_('PEMBELIAN_SETUJU_PEMB', x.wa, { id: x.id, nama: x.nama, judul: notifJudul_(x.idUjian), kode: kodeP }, x.id);
       return { kode: kodeP };
     }
     const have = {};
@@ -2224,6 +2232,7 @@ function paymentApprove_(p) {
     const kode = newCode_(have);
     append_('Kode_Redeem', [{ kode: kode, idUjian: x.idUjian, status: 'tersedia', dipakaiOleh: '', tglPakai: '', idPembayaran: x.id, createdAt: nowIso_(), pembahasan: (isPaket_(x.idUjian) || x.pembahasan === 'ya') ? 'ya' : '' }]);
     updateRow_(t, x, { status: 'disetujui', kode: kode, verifiedAt: nowIso_() });
+    notif_('PEMBELIAN_SETUJU', x.wa, { id: x.id, nama: x.nama, judul: notifJudul_(x.idUjian), kode: kode }, x.id);
     return { kode: kode };
   });
 }
@@ -2232,7 +2241,9 @@ function paymentReject_(p) {
   return withLock_(function () {
     const t = readTable_('Pembayaran_Ujian');
     const x = byId_(t, p.id);
-    updateRow_(t, x, { status: 'ditolak', catatan: str_(p.catatan, 200) || 'Bukti tidak sesuai.', verifiedAt: nowIso_() });
+    const alasan = str_(p.catatan, 200) || 'Bukti tidak sesuai.';
+    updateRow_(t, x, { status: 'ditolak', catatan: alasan, verifiedAt: nowIso_() });
+    notif_('PEMBELIAN_TOLAK', x.wa, { id: x.id, nama: x.nama, judul: notifJudul_(x.idUjian), catatan: alasan }, x.id);
     return true;
   });
 }
@@ -2356,7 +2367,7 @@ function codeGenerate_(p) {
 // ============================================================
 
 const CONTENT_TYPES = ['hero', 'fitur', 'tentang', 'statistik', 'program', 'pengumuman', 'poster'];
-const CONFIG_KEYS = ['APP_NAME', 'TAGLINE', 'WA_ADMIN', 'EMAIL', 'JAM_LAYANAN', 'BANK_INFO', 'KOTA', 'ALAMAT', 'MAP_URL', 'POSTER_DETIK', 'TESTI_DETIK'];
+const CONFIG_KEYS = ['APP_NAME', 'TAGLINE', 'WA_ADMIN', 'EMAIL', 'JAM_LAYANAN', 'BANK_INFO', 'KOTA', 'ALAMAT', 'MAP_URL', 'POSTER_DETIK', 'TESTI_DETIK', 'NOTIF_WA_AKTIF', 'NOTIF_WA_ADMIN', 'NOTIF_WA_PENGGUNA'];
 
 function contentList_() {
   return readTable_('Konten_Beranda').rows.map(function (r) { return { id: r.id, tipe: r.tipe, judul: r.judul, isi: r.isi, ekstra: r.ekstra, gambar: r.gambar, ukuran: ukuran_(r.ukuran), urutan: num_(r.urutan), aktif: r.aktif }; })
@@ -2464,6 +2475,8 @@ function signatureSave_(p) {
 function configGet_() {
   const o = {};
   readTable_('AppConfig').rows.forEach(function (r) { o[r.Key] = r.Value; });
+  const st = notifStatus_();
+  o.NOTIF_TOKEN_ADA = st.tokenAda; o.NOTIF_GAGAL = String(st.gagal);
   return o;
 }
 
@@ -2563,7 +2576,9 @@ const ROUTES = {
   configGet: ['admin', configGet_],
   adminBootstrap: ['admin', adminBootstrap_],
   signatureSave: ['admin', signatureSave_],
-  configSave: ['admin', configSave_]
+  configSave: ['admin', configSave_],
+  notifTokenSave: ['admin', notifTokenSave_],
+  notifTest: ['admin', notifTest_]
 };
 
 /**
@@ -2596,8 +2611,10 @@ function api(action, token, payload) {
     const out = createResponse(true, r[1](payload || {}, sess), '');
     const tb = _TOKEN_BARU || (sess && sess.tokenBaru) || '';
     if (tb) out.tokenBaru = tb;
+    flushNotif_();
     return out;
   } catch (err) {
+    _NQ = [];
     Logger.log('api(' + action + ') error: ' + err);
     const res = createResponse(false, null, err && err.message ? err.message : String(err));
     if (err && err.code) res.code = err.code;
