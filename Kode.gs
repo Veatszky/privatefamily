@@ -14,7 +14,7 @@
 const TZ = 'Asia/Jakarta';
 const SESSION_TTL = 21600; // 6 jam (cache progres ujian)
 const TOKEN_TTL_MS = 12 * 3600 * 1000; // masa berlaku token login
-const APP_VERSION = '2.8.0';
+const APP_VERSION = '2.8.1';
 const PUB_CACHE_KEY = 'pf_pub_v1';
 const JENJANG = ['SD', 'SMP', 'SMA', 'SMK'];
 const JENJANG_BANK = ['SD', 'SMP', 'SMA', 'SMK', '4 SD', '5 SD', '6 SD', '7 SMP', '8 SMP', '9 SMP', '10 SMA', '11 SMA', '12 SMA', '10 SMK', '11 SMK', '12 SMK'];
@@ -2128,6 +2128,30 @@ function questionDelete_(p) {
   });
 }
 
+/** Keluarkan banyak soal sekaligus dari satu ujian (hasil centang di editor). Soal di Bank Soal tidak ikut terhapus. */
+function questionDeleteMany_(p) {
+  const ids = (Array.isArray(p.ids) ? p.ids : []).map(String).slice(0, 500);
+  if (!ids.length) throw new Error('Centang minimal satu soal.');
+  return withLock_(function () {
+    const t = readTable_('Soal');
+    const ex = str_(p.idUjian, 60);
+    const pick = {}; ids.forEach(function (i) { pick[i] = true; });
+    const gone = t.rows.filter(function (x) { return pick[String(x.id)] && String(x.idUjian) === ex; });
+    if (!gone.length) throw new Error('Soal tidak ditemukan di ujian ini.');
+    const del = {}; gone.forEach(function (x) { del[String(x.id)] = true; });
+    const rest = t.rows.filter(function (x) { return !del[String(x.id)]; });
+    let n = 0;
+    groupOrder_(rest.filter(function (x) { return String(x.idUjian) === ex; })
+      .sort(function (a, b) { return num_(a.urutan) - num_(b.urutan); }))
+      .forEach(function (x) { x.urutan = ++n; });
+    rewrite_(t, rest);
+    gone.forEach(function (x) { trashUnreferenced_(soalIds_(x)); });
+    dropQCache_(ex);
+    clearPub_();
+    return { dihapus: gone.length };
+  });
+}
+
 /** Atur ulang nomor soal sebuah ujian (urutan id dari editor). Soal satu wacana tetap berdampingan. */
 function questionReorder_(p) {
   return withLock_(function () {
@@ -2550,6 +2574,7 @@ const ROUTES = {
   questionList: ['admin', questionList_],
   questionSave: ['admin', questionSave_],
   questionDelete: ['admin', questionDelete_],
+  questionDeleteMany: ['admin', questionDeleteMany_],
   questionReorder: ['admin', questionReorder_],
   examPreview: ['admin', examPreview_],
   wacanaSave: ['admin', wacanaSave_],

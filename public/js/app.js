@@ -1782,6 +1782,7 @@ function aQuestions() {
     if (S.route !== 'a-q') return;
     const first = !QE.exam || QE.exam.id !== d.exam.id;
     if (QE.dirty && QE.exam && QE.exam.id === d.exam.id) return; /* urutan baru sedang disimpan */
+    if (first) QE.sel = {};
     QE.bank = false; QE.exam = d.exam; QE.qs = d.questions; QE.wl = d.wacana || [];
     adminBody(examQShell());
   }).catch(loadErr('retry-qe'));
@@ -1792,7 +1793,7 @@ function examQShell() {
     pageHead('Soal Ujian', 'Soal diambil dari Bank Soal. Untuk membuat atau mengubah isi soal, buka menu Bank Soal.', (n ? '<button class="btn btn-sec" data-act="eq-pv" title="Lihat layar ujian seperti siswa">' + ico('visibility', 'sm') + 'Pratinjau ujian</button>' : '') + '<button class="btn btn-sec" data-act="goto" data-to="a-bq" data-id="">' + ico('add', 'sm') + 'Buat soal di Bank Soal</button><button class="btn btn-pri" data-act="bank-pick">' + ico('inventory_2', 'sm') + 'Ambil dari Bank Soal</button>') +
     '<div class="glass pad">' + (n ? '<div class="row between wrapf gap" style="margin-bottom:10px"><p class="xs muted">' + n + ' soal di ujian ini' + (nw ? ', ' + nw + ' kelompok wacana' : '') + '</p>' + (ex.acakSoal === 'ya' ? chip('Urutan soal diacak per peserta', 'amber') : '') + '</div>' +
       '<div class="note" style="margin-bottom:12px">' + ico('info', 'sm') + '<span>Nomor di sini adalah nomor yang dilihat siswa. Gunakan tombol panah untuk mengatur urutan. Soal yang memakai wacana yang sama selalu berurutan dan dipindah sebagai satu kelompok.' + (ex.acakSoal === 'ya' ? ' Karena acak soal aktif, kelompok wacana diacak sebagai satu blok sehingga wacana tidak pernah terpecah.' : '') + '</span></div>' +
-      wcMapHtml() + eqListHtml() : empty('inventory_2', 'Ujian ini belum punya soal', 'Klik Ambil dari Bank Soal untuk memilih soal. Soal dengan wacana yang sama otomatis diletakkan berurutan.')) + '</div>';
+      wcMapHtml() + eqBarHtml() + eqListHtml() : empty('inventory_2', 'Ujian ini belum punya soal', 'Klik Ambil dari Bank Soal untuk memilih soal. Soal dengan wacana yang sama otomatis diletakkan berurutan.')) + '</div>';
 }
 async function examQDelete(id, n) {
   if (!(await confirmBox('Keluarkan soal nomor ' + n + ' dari ujian ini? Soal tetap tersimpan di Bank Soal.', 'Keluarkan', true))) return;
@@ -2494,9 +2495,25 @@ function qBlocks(qs) {
   return b;
 }
 const mvBtns = (k, i, upOff, downOff, what) => '<span class="mv"><button class="icon-btn sm" data-act="eq-mv" data-k="' + k + '" data-i="' + i + '" data-d="-1" aria-label="Naikkan ' + what + '" title="Naikkan ' + what + '"' + (upOff ? ' disabled' : '') + '>' + ico('arrow_upward') + '</button><button class="icon-btn sm" data-act="eq-mv" data-k="' + k + '" data-i="' + i + '" data-d="1" aria-label="Turunkan ' + what + '" title="Turunkan ' + what + '"' + (downOff ? ' disabled' : '') + '>' + ico('arrow_downward') + '</button></span>';
+const eqSel = id => !!(QE.sel && QE.sel[id]);
+function eqBarHtml() {
+  const n = QE.qs.length, k = QE.qs.filter(q => eqSel(q.id)).length;
+  return '<div class="eq-bar' + (k ? ' on' : '') + '"><label class="row gap-s sm"><input type="checkbox" data-act="eq-all"' + (k && k === n ? ' checked' : '') + '> <b>Pilih semua</b></label><span class="sm muted">' + (k ? k + ' soal dicentang' : 'Centang soal yang mau dihapus dari ujian') + '</span><span style="flex:1"></span>' +
+    (k ? '<button class="btn btn-sec s" data-act="eq-clr">Batal pilih</button>' : '') + '<button class="btn btn-danger s" data-act="eq-delm"' + (k ? '' : ' disabled') + '>' + ico('delete', 'sm') + 'Hapus yang dicentang' + (k ? ' (' + k + ')' : '') + '</button></div>';
+}
+function eqRepaint() { const y = window.scrollY; adminBody(examQShell()); window.scrollTo(0, y); }
+async function examQDeleteMany() {
+  const ids = QE.qs.filter(q => eqSel(q.id)).map(q => q.id); if (!ids.length) return;
+  if (!(await confirmBox('Keluarkan ' + ids.length + ' soal yang dicentang dari ujian ini? Soal tetap tersimpan di Bank Soal.', 'Hapus ' + ids.length + ' soal', true))) return;
+  await api('questionDeleteMany', { idUjian: QE.exam.id, ids: ids });
+  QE.sel = {};
+  bust('ql:' + QE.exam.id); bust('xlist'); bust('pub'); bust('bk');
+  const fresh = await api('questionList', { idUjian: QE.exam.id }); cache['ql:' + QE.exam.id] = { data: fresh };
+  QE.qs = fresh.questions; adminBody(examQShell()); toast(ids.length + ' soal dikeluarkan dari ujian.', 'success');
+}
 function eqRow(x, mv) {
   const q = x.q, i = x.i;
-  return '<div class="eq-row"><span class="chip chip-gray tnum eq-no">' + (i + 1) + '</span><div style="flex:1;min-width:0"><div class="sm">' + (q.gambar ? ico('image', 'sm') + ' ' : '') + fmt(bankPlain(q)) + '</div><div class="row gap-s wrapf" style="margin-top:4px">' + chip(TIPE_LB[q.tipe] || q.tipe, 'gray') + chip(q.bobot + ' poin', 'gray') + '</div></div>' + mv +
+  return '<div class="eq-row' + (eqSel(q.id) ? ' sel' : '') + '"><label class="eq-ck" title="Centang untuk dihapus dari ujian"><input type="checkbox" data-act="eq-ck" data-id="' + esc(q.id) + '"' + (eqSel(q.id) ? ' checked' : '') + ' aria-label="Pilih soal ' + (i + 1) + '"></label><span class="chip chip-gray tnum eq-no">' + (i + 1) + '</span><div style="flex:1;min-width:0"><div class="sm">' + (q.gambar ? ico('image', 'sm') + ' ' : '') + fmt(bankPlain(q)) + '</div><div class="row gap-s wrapf" style="margin-top:4px">' + chip(TIPE_LB[q.tipe] || q.tipe, 'gray') + chip(q.bobot + ' poin', 'gray') + '</div></div>' + mv +
     '<button class="icon-btn danger" data-act="eq-del" data-id="' + esc(q.id) + '" data-n="' + (i + 1) + '" aria-label="Keluarkan soal ' + (i + 1) + ' dari ujian" title="Keluarkan dari ujian (soal tetap ada di Bank Soal)">' + ico('remove_circle_outline') + '</button></div>';
 }
 /** Ringkasan di atas daftar soal ujian: "Wacana A: soal nomor 1 s.d. 5", "Wacana B: soal nomor 20 s.d. 23". */
@@ -2881,6 +2898,10 @@ const ACT = {
   'qe-save': el => run(el, () => saveQuestion()),
   'qe-save-new': el => run(el, () => saveQuestion(true)),
   'eq-del': el => run(el, () => examQDelete(el.dataset.id, el.dataset.n)),
+  'eq-ck': el => { (QE.sel || (QE.sel = {}))[el.dataset.id] = el.checked; eqRepaint(); },
+  'eq-all': el => { QE.sel = {}; if (el.checked) QE.qs.forEach(q => { QE.sel[q.id] = true; }); eqRepaint(); },
+  'eq-clr': () => { QE.sel = {}; eqRepaint(); },
+  'eq-delm': el => run(el, examQDeleteMany),
   'qe-del': el => run(el, deleteQuestion),
   'qe-go': el => goQE(num(el.dataset.i)),
   'qe-bs-add': () => { if (QE.st.length >= BS_MAX) return; QE.st.push({ t: '', k: '' }); QE.dirty = true; paintQE(); const l = $('#qe-s-' + (QE.st.length - 1)); if (l) l.focus(); },

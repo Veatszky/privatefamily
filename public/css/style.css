@@ -752,3 +752,12 @@ img.qtry{min-height:0}
 .pb-how li b{color:var(--text)}
 .pk-pemb{display:flex;gap:8px;align-items:flex-start;margin:2px 0 12px;padding:9px 12px;border-radius:12px;background:color-mix(in srgb,var(--ok,#16a34a) 12%,transparent);font-size:13px;line-height:1.4}
 .pk-pemb .ms{color:var(--ok,#16a34a);flex:none}
+
+/* centang hapus massal di editor soal ujian */
+.eq-bar{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;padding:10px 12px;margin:0 0 8px;border:1px solid var(--border);border-radius:14px;background:rgba(127,127,127,.07)}
+.eq-bar.on{border-color:var(--red);background:rgba(220,38,38,.08)}
+.eq-bar input,.eq-ck input{width:18px;height:18px;accent-color:var(--pri);cursor:pointer}
+.eq-ck{display:flex;align-items:center;justify-content:center;padding:6px 2px;cursor:pointer;flex:none}
+.eq-row.sel{background:rgba(220,38,38,.06)}
+.btn[disabled]{opacity:.5;cursor:not-allowed}
+@media(max-width:700px){.eq-row>.eq-ck{margin-top:0}.eq-bar .btn{flex:1 1 auto}}
