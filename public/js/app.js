@@ -884,7 +884,7 @@ function loadJs(src) {
   });
   return _JS[src];
 }
-const LIB_QR = 'js/vendor/qrcode.min.js?v=202612251700', LIB_JSQR = 'js/vendor/jsQR.min.js?v=202612251700';
+const LIB_QR = 'js/vendor/qrcode.min.js?v=202612252300', LIB_JSQR = 'js/vendor/jsQR.min.js?v=202612252300';
 const QIMG = {}; /* gambar QR terakhir per form: { data, nominal, nama } */
 const QSEQ = {};
 const QPEND = {}; /* nominal + teks QRIS per form yang QR-nya digambar saat dibuka */
@@ -1937,7 +1937,7 @@ function aQuestions() {
 function examQShell() {
   const ex = QE.exam, n = QE.qs.length, nw = qBlocks(QE.qs).filter(b => b.wid).length;
   return '<div class="row gap-s wrapf" style="margin-bottom:12px"><button class="btn btn-sec s" data-act="goto" data-to="a-exams">' + ico('arrow_back', 'sm') + 'Kembali ke daftar ujian</button>' + chip(ex.judul, 'blue') + '</div>' +
-    pageHead('Soal Ujian', 'Soal diambil dari Bank Soal. Untuk membuat atau mengubah isi soal, buka menu Bank Soal.', (n ? '<button class="btn btn-sec" data-act="eq-pv" title="Lihat layar ujian seperti siswa">' + ico('visibility', 'sm') + 'Pratinjau ujian</button>' : '') + '<button class="btn btn-sec" data-act="goto" data-to="a-bq" data-id="">' + ico('add', 'sm') + 'Buat soal di Bank Soal</button><button class="btn btn-pri" data-act="bank-pick">' + ico('inventory_2', 'sm') + 'Ambil dari Bank Soal</button>') +
+    pageHead('Soal Ujian', 'Soal diambil dari Bank Soal. Untuk membuat atau mengubah isi soal, buka menu Bank Soal.', (n ? '<button class="btn btn-sec" data-act="eq-pv" title="Lihat layar ujian seperti siswa">' + ico('visibility', 'sm') + 'Pratinjau ujian</button>' : '') + '<button class="btn btn-sec" data-act="imp-open">' + ico('upload_file', 'sm') + 'Impor Excel</button>' + '<button class="btn btn-sec" data-act="goto" data-to="a-bq" data-id="">' + ico('add', 'sm') + 'Buat soal di Bank Soal</button><button class="btn btn-pri" data-act="bank-pick">' + ico('inventory_2', 'sm') + 'Ambil dari Bank Soal</button>') +
     '<div class="glass pad">' + (n ? '<div class="row between wrapf gap" style="margin-bottom:10px"><p class="xs muted">' + n + ' soal di ujian ini' + (nw ? ', ' + nw + ' kelompok wacana' : '') + '</p>' + (ex.acakSoal === 'ya' ? chip('Urutan soal diacak per peserta', 'amber') : '') + '</div>' +
       '<div class="note" style="margin-bottom:12px">' + ico('info', 'sm') + '<span>Nomor di sini adalah nomor yang dilihat siswa. Gunakan tombol panah untuk mengatur urutan. Soal yang memakai wacana yang sama selalu berurutan dan dipindah sebagai satu kelompok.' + (ex.acakSoal === 'ya' ? ' Karena acak soal aktif, kelompok wacana diacak sebagai satu blok sehingga wacana tidak pernah terpecah.' : '') + '</span></div>' +
       wcMapHtml() + eqBarHtml() + eqListHtml() : empty('inventory_2', 'Ujian ini belum punya soal', 'Klik Ambil dari Bank Soal untuk memilih soal. Soal dengan wacana yang sama otomatis diletakkan berurutan.')) + '</div>';
@@ -1951,7 +1951,7 @@ async function examQDelete(id, n) {
 }
 function qeShell() {
   return '<div class="row gap-s wrapf" style="margin-bottom:12px"><button class="btn btn-sec s" data-act="goto" data-to="' + (QE.bank ? 'a-bank' : 'a-exams') + '">' + ico('arrow_back', 'sm') + (QE.bank ? 'Kembali ke Bank Soal' : 'Kembali ke daftar ujian') + '</button>' + chip(QE.exam.judul, 'blue') + '</div>' +
-    pageHead(QE.bank ? 'Editor Bank Soal' : 'Editor Soal &amp; Rumus', QE.bank ? 'Soal di bank tersimpan permanen dan bisa diambil ke paket ujian mana pun. Mengubah soal di bank tidak mengubah soal yang sudah ada di paket ujian, kecuali isi wacana bersama yang selalu sama di semua tempat.' : 'Mendukung rumus LaTeX ($...$), gambar unggahan, dan URL gambar. Soal yang dibuat di sini otomatis juga tersimpan di Bank Soal.', (QE.bank ? '' : '<button class="btn btn-sec" data-act="bank-pick">' + ico('inventory_2', 'sm') + 'Ambil dari Bank Soal</button>') + (QE.cur >= 0 ? '<button class="btn btn-sec" style="color:var(--r-tx)" data-act="qe-del">' + ico('delete', 'sm') + 'Hapus</button>' : '')) +
+    pageHead(QE.bank ? 'Editor Bank Soal' : 'Editor Soal &amp; Rumus', QE.bank ? 'Soal di bank tersimpan permanen dan bisa diambil ke paket ujian mana pun. Mengubah soal di bank tidak mengubah soal yang sudah ada di paket ujian, kecuali isi wacana bersama yang selalu sama di semua tempat.' : 'Mendukung rumus LaTeX ($...$), gambar unggahan, dan URL gambar. Soal yang dibuat di sini otomatis juga tersimpan di Bank Soal.', (QE.bank ? '<button class="btn btn-sec" data-act="imp-open">' + ico('upload_file', 'sm') + 'Impor Excel</button>' : '<button class="btn btn-sec" data-act="bank-pick">' + ico('inventory_2', 'sm') + 'Ambil dari Bank Soal</button>') + (QE.cur >= 0 ? '<button class="btn btn-sec" style="color:var(--r-tx)" data-act="qe-del">' + ico('delete', 'sm') + 'Hapus</button>' : '')) +
     '<div class="edit-g"><div><div class="glass pad" style="margin-bottom:20px"><div class="fg2"><div class="field"><label class="lbl" for="qe-tipe">Tipe soal</label><select class="inp" id="qe-tipe" data-bind="qe-tipe"><option value="tunggal">Pilihan ganda (1 jawaban benar)</option><option value="ganda">Pilihan ganda (lebih dari 1 benar)</option><option value="bs">Pernyataan Benar / Salah (tabel)</option></select></div><div class="field"><label class="lbl" for="qe-bobot">Bobot (poin)</label><input class="inp" id="qe-bobot" type="number" min="1" max="100" step="1" value="1"></div></div>' + (QE.bank ? '<div class="fg2" style="margin-top:14px"><div class="field"><label class="lbl" for="qe-kat">Kategori / topik (opsional)</label><input class="inp" id="qe-kat" maxlength="60" list="qe-kat-dl" placeholder="Contoh: Pecahan, Geometri"><datalist id="qe-kat-dl">' + bankKats(QE.qs).map(k => '<option value="' + esc(k) + '">').join('') + '</datalist></div><div class="field"><label class="lbl" for="qe-jen">Jenjang</label><select class="inp" id="qe-jen">' + jjOpts('Umum', false) + '</select></div></div>' : '') + '</div>' +
     '<div class="glass pad" id="qe-wcbox" style="margin-bottom:20px"></div>' +
     '<div class="glass pad" style="margin-bottom:20px"><h3 class="row gap-s" style="font-size:17px;margin-bottom:12px">' + ico('functions') + 'Teks soal &amp; rumus</h3><div class="tb" id="qe-tb">' + TEX.map(t => '<button type="button" data-act="tex" data-s="' + esc(t[1]) + '" title="' + esc(t[1]) + '">' + esc(t[0]) + '</button>').join('') + '<button type="button" class="tbl-btn" data-act="tbl-open" data-target="qe-teks">' + ico('table_chart', 'sm') + 'Tabel</button></div>' +
@@ -2474,8 +2474,9 @@ function aBank() {
 function bankShell(list) {
   const n = SEL.bk.size;
   return pageHead('Bank Soal', list.length + ' soal tersimpan. Paket ujian mengambil salinan soal dari sini, jadi soal tetap aman walau paket ujian dihapus.',
-    (n ? '<button class="btn btn-danger" data-act="bk-del-sel">' + ico('delete', 'sm') + 'Hapus terpilih (' + n + ')</button>' : '') + (list.length ? '<button class="btn btn-sec" style="color:var(--r-tx)" data-act="bk-del-all">' + ico('delete_sweep', 'sm') + 'Hapus semua</button>' : '') + '<button class="btn btn-pri" data-act="goto" data-to="a-bq" data-id="">' + ico('add_circle', 'sm') + 'Tambah Soal</button>') +
+    (n ? '<button class="btn btn-danger" data-act="bk-del-sel">' + ico('delete', 'sm') + 'Hapus terpilih (' + n + ')</button>' : '') + (list.length ? '<button class="btn btn-sec" style="color:var(--r-tx)" data-act="bk-del-all">' + ico('delete_sweep', 'sm') + 'Hapus semua</button>' : '') + '<button class="btn btn-sec" data-act="imp-open">' + ico('upload_file', 'sm') + 'Impor Excel</button>' + '<button class="btn btn-pri" data-act="goto" data-to="a-bq" data-id="">' + ico('add_circle', 'sm') + 'Tambah Soal</button>') +
     guide('bank', 'Cara memakai Bank Soal', [
+      'Punya banyak soal? Klik <b>Impor Excel</b>, unduh templatenya, isi, lalu unggah. Semua soal diperiksa dulu sebelum disimpan.',
       'Klik <b>Tambah Soal</b>. Pilih tipe soal, tulis teks soal (boleh rumus), isi pilihan jawaban, lalu klik huruf opsi untuk menandai kunci.',
       'Soal berwacana (bacaan, tabel, atau gambar yang dipakai beberapa soal): buat wacananya sekali di kartu <b>Wacana</b>, lalu pilih wacana yang sama di setiap soalnya.',
       'Tombol <b>Simpan &amp; soal baru</b> otomatis memakai wacana yang sama untuk soal berikutnya, jadi soal 1 s.d. 5 untuk Wacana A bisa diketik berturut-turut.',
@@ -2490,7 +2491,7 @@ function paintBank() {
   const all = cache.bk.data.questions, pg = bankPage(), list = pg.list, shown = pg.shown;
   t.innerHTML = list.length ? '<div class="row between wrapf gap" style="margin-bottom:8px"><p class="xs muted">Menampilkan ' + (pg.st + 1) + '&ndash;' + (pg.st + shown.length) + ' dari ' + list.length + ' soal' + (list.length !== all.length ? ' (total ' + all.length + ')' : '') + (list.length > shown.length ? ' &bull; <a href="javascript:void(0)" data-act="bk-sel-all" style="color:var(--pri);font-weight:700">Pilih semua ' + list.length + ' soal</a>' : '') + '</p><label class="row gap-s xs muted">Tampil <select class="inp" id="bk-pp" style="width:auto;padding:6px 10px" aria-label="Soal per halaman">' + [10, 15, 20, 30].map(n => '<option value="' + n + '"' + (n === KB.pp ? ' selected' : '') + '>' + n + '</option>').join('') + '</select> per halaman</label></div><div class="tw"><table class="tbl"><thead><tr><th style="width:34px"><input type="checkbox" class="chk" data-act="sel-all" data-g="bk"' + (shown.every(x => SEL.bk.has(x.id)) ? ' checked' : '') + ' aria-label="Pilih semua di halaman ini"></th><th>No</th><th>Soal</th><th>Tipe</th><th>Jenjang</th><th>Kategori</th><th>Dipakai di</th><th></th></tr></thead><tbody>' +
     shown.map(x => '<tr' + (SEL.bk.has(x.id) ? ' class="row-sel"' : '') + '><td>' + chk('bk', x.id, SEL.bk.has(x.id)) + '</td><td class="tnum">' + x.urutan + '</td><td style="max-width:420px"><div class="sm">' + (x.gambar ? ico('image', 'sm') + ' ' : '') + fmt(bankPlain(x)) + '</div>' + (x.idWacana ? '<div style="margin-top:4px">' + wcChip(bankWl(), x.idWacana) + '</div>' : '') + (x.sumber ? '<div class="xs muted">Asal: ' + esc(x.sumber) + '</div>' : '') + '</td><td>' + chip(TIPE_LB[x.tipe] || x.tipe, 'gray') + '</td><td>' + (x.jenjang ? chip(jjLabel(x.jenjang), 'blue') : '<span class="muted">Umum</span>') + '</td><td>' + (x.kategori ? esc(x.kategori) : '<span class="muted">-</span>') + '</td><td>' + (x.dipakai ? '<span title="' + esc(x.paket.join(', ')) + '">' + chip(x.dipakai + ' paket', 'green') + '</span>' : '<span class="muted">Belum dipakai</span>') + '</td><td><div class="acts"><button class="icon-btn" data-act="goto" data-to="a-bq" data-id="' + esc(x.id) + '" aria-label="Ubah" title="Ubah">' + ico('edit') + '</button><button class="icon-btn danger" data-act="bk-del" data-id="' + esc(x.id) + '" aria-label="Hapus" title="Hapus">' + ico('delete') + '</button></div></td></tr>').join('') + '</tbody></table></div>' +
-    '<div class="pager-wrap">' + pagerHtml(pg.page === undefined ? KB.page : pg.page, pg.pages, 'bk-page') + '</div>' : empty('inventory_2', all.length ? 'Soal tidak ditemukan' : 'Bank Soal masih kosong', all.length ? 'Ubah kata kunci atau filter.' : 'Klik Tambah Soal untuk membuat soal pertama.');
+    '<div class="pager-wrap">' + pagerHtml(pg.page === undefined ? KB.page : pg.page, pg.pages, 'bk-page') + '</div>' : empty('inventory_2', all.length ? 'Soal tidak ditemukan' : 'Bank Soal masih kosong', all.length ? 'Ubah kata kunci atau filter.' : 'Klik Tambah Soal untuk membuat soal pertama, atau Impor Excel untuk memasukkan banyak soal sekaligus.');
   math(t);
 }
 function aBankQ() {
@@ -3498,6 +3499,381 @@ async function boot() {
   if (last.t) S.st.tab = last.t;
   go(last.r && PAGES[last.r] ? last.r : 'home', last.p || {});
 }
+/* =====================================================================
+   IMPOR SOAL DARI EXCEL (ADMIN)
+   Berkas .xlsx dibaca di browser: teks, rumus LaTeX, pangkat/indeks, dan gambar yang ditempel di sel.
+   Tidak ada yang tersimpan sebelum admin menekan tombol Impor di layar pemeriksaan.
+   ===================================================================== */
+const IMP_TPL = 'template/Template-Bank-Soal.xlsx?v=202612252300';
+const IMP_LIB = 'js/vendor/fflate.min.js?v=0.8.4';
+const IMP_MAX = 300, IMP_KIRIM = 20;
+const IMP = { rows: [], wacana: {}, warn: [], file: '', ujian: '', dup: false, busy: false, selesai: 0 };
+
+/* ---------- pembaca .xlsx ---------- */
+const XL = {
+  tag: (n, t) => Array.from(n.getElementsByTagNameNS('*', t)),
+  attrR: (n, nm) => { const a = Array.from(n.attributes).find(x => x.localName === nm && x.prefix); return a ? a.value : ''; },
+  path(base, target) {
+    if (target.charAt(0) === '/') return target.slice(1);
+    const p = base.split('/').slice(0, -1);
+    target.split('/').forEach(s => { if (s === '..') p.pop(); else if (s !== '.') p.push(s); });
+    return p.join('/');
+  },
+  col(ref) { let n = 0; const s = String(ref).replace(/[^A-Z]/gi, '').toUpperCase(); for (let i = 0; i < s.length; i++) n = n * 26 + s.charCodeAt(i) - 64; return n - 1; },
+  /** Teks satu sel/shared string. Format pangkat dan indeks Excel diubah ke LaTeX supaya x² tidak berubah menjadi x2. */
+  rich(node) {
+    const runs = Array.from(node.childNodes).filter(x => x.localName === 'r' || x.localName === 't');
+    let out = '';
+    runs.forEach(r => {
+      if (r.localName === 't') { out += r.textContent; return; }
+      const s = XL.tag(r, 't').map(t => t.textContent).join('');
+      const va = XL.tag(r, 'vertAlign')[0], k = va ? va.getAttribute('val') : '';
+      if ((k === 'superscript' || k === 'subscript') && s.trim()) {
+        const m = (k === 'superscript' ? '^' : '_') + '{' + s.trim() + '}';
+        const dalam = (out.match(/\$/g) || []).length % 2 === 1;
+        out += (dalam ? m : '$' + m + '$') + (/\s$/.test(s) ? ' ' : '');
+      } else out += s;
+    });
+    return out.replace(/_x000D_/g, '').replace(/\r\n?/g, '\n');
+  },
+  angka(v) { const n = Number(v); if (!isFinite(n)) return String(v); return String(Number(n.toPrecision(14))).replace('.', ','); }
+};
+function xlBuka(bytes) {
+  const f = window.fflate.unzipSync(bytes), dec = new TextDecoder('utf-8');
+  const xml = p => {
+    if (!f[p]) return null;
+    const d = new DOMParser().parseFromString(dec.decode(f[p]), 'application/xml');
+    return d.getElementsByTagName('parsererror').length ? null : d;
+  };
+  const rels = p => {
+    const i = p.lastIndexOf('/'), d = xml(p.slice(0, i) + '/_rels' + p.slice(i) + '.rels'), o = {};
+    if (d) XL.tag(d, 'Relationship').forEach(r => { o[r.getAttribute('Id')] = { path: XL.path(p, r.getAttribute('Target') || ''), type: r.getAttribute('Type') || '', luar: r.getAttribute('TargetMode') === 'External' }; });
+    return o;
+  };
+  const wb = xml('xl/workbook.xml');
+  if (!wb) throw new Error('Isi berkas Excel tidak terbaca. Simpan ulang sebagai Excel Workbook (.xlsx).');
+  const wr = rels('xl/workbook.xml');
+  const ssRel = Object.keys(wr).map(k => wr[k]).find(r => /\/sharedStrings$/.test(r.type));
+  const ssX = xml(ssRel ? ssRel.path : 'xl/sharedStrings.xml'), ss = ssX ? XL.tag(ssX, 'si').map(XL.rich) : [];
+  /* gaya sel: hanya perlu tahu mana tanggal dan mana persen */
+  const stRel = Object.keys(wr).map(k => wr[k]).find(r => /\/styles$/.test(r.type));
+  const stX = xml(stRel ? stRel.path : 'xl/styles.xml'), gaya = [];
+  if (stX) {
+    const kode = {}; XL.tag(stX, 'numFmt').forEach(n => { kode[n.getAttribute('numFmtId')] = n.getAttribute('formatCode') || ''; });
+    const xfs = XL.tag(stX, 'cellXfs')[0];
+    if (xfs) XL.tag(xfs, 'xf').forEach(x => {
+      const id = Number(x.getAttribute('numFmtId') || 0), c = (kode[id] || '').replace(/"[^"]*"|\[[^\]]*\]|\\./g, '');
+      gaya.push((id >= 14 && id <= 22) || (id >= 45 && id <= 47) || /[dmyh]/i.test(c) ? 'tgl' : (id === 9 || id === 10 || /%/.test(c) ? 'persen' : ''));
+    });
+  }
+  const sheets = XL.tag(wb, 'sheet').map(s => ({ nama: s.getAttribute('name') || '', rel: wr[XL.attrR(s, 'id')] })).filter(s => s.rel && /\/worksheet$/.test(s.rel.type));
+  const baca = s => {
+    const d = xml(s.rel.path), rows = {}, gbr = []; if (!d) return { nama: s.nama, rows: rows, gbr: gbr };
+    let rn = -1;
+    XL.tag(d, 'row').forEach(r => {
+      rn = r.getAttribute('r') ? Number(r.getAttribute('r')) - 1 : rn + 1;
+      let cn = -1; const o = rows[rn] = rows[rn] || {};
+      XL.tag(r, 'c').forEach(c => {
+        cn = c.getAttribute('r') ? XL.col(c.getAttribute('r')) : cn + 1;
+        const t = c.getAttribute('t') || 'n', vn = XL.tag(c, 'v')[0], v = vn ? vn.textContent : '';
+        if (t === 's') o[cn] = { v: ss[Number(v)] || '' };
+        else if (t === 'inlineStr') { const is = XL.tag(c, 'is')[0]; o[cn] = { v: is ? XL.rich(is) : '' }; }
+        else if (t === 'str') o[cn] = { v: v.replace(/\r\n?/g, '\n') };
+        else if (t === 'b') o[cn] = { v: v === '1' ? 'Benar' : 'Salah' };
+        else if (t === 'e') o[cn] = { v: '', err: v === '#VALUE!' ? 'berisi gambar "di dalam sel" atau rumus Excel yang gagal. Klik kanan gambarnya, pilih Place over Cells (Letakkan di atas sel)' : 'berisi error Excel ' + v };
+        else if (v !== '') {
+          const g = gaya[Number(c.getAttribute('s') || 0)];
+          if (g === 'tgl') o[cn] = { v: XL.angka(v), err: 'terbaca sebagai tanggal oleh Excel. Ubah format sel ke Text, lalu ketik ulang isinya' };
+          else o[cn] = { v: g === 'persen' ? XL.angka(Number(v) * 100) + '%' : XL.angka(v) };
+        }
+      });
+    });
+    const sr = rels(s.rel.path);
+    Object.keys(sr).filter(k => /\/drawing$/.test(sr[k].type)).forEach(k => {
+      const dp = sr[k].path, dx = xml(dp), dr = rels(dp); if (!dx) return;
+      Array.from(dx.documentElement.childNodes).filter(a => a.localName === 'twoCellAnchor' || a.localName === 'oneCellAnchor').forEach(a => {
+        const fr = XL.tag(a, 'from')[0]; if (!fr) return;
+        const at = { r: Number(XL.tag(fr, 'row')[0].textContent), c: Number(XL.tag(fr, 'col')[0].textContent) };
+        const bl = XL.tag(a, 'blip')[0], rel = bl && dr[XL.attrR(bl, 'embed')];
+        if (!rel || rel.luar || !f[rel.path]) return;
+        const ext = rel.path.split('.').pop().toLowerCase(), mime = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp' }[ext];
+        gbr.push({ r: at.r, c: at.c, ext: ext, mime: mime || '', bytes: f[rel.path] });
+      });
+    });
+    return { nama: s.nama, rows: rows, gbr: gbr };
+  };
+  return { sheets: sheets, baca: baca };
+}
+
+/* ---------- mengenali kolom dan isi ---------- */
+const impNorm = v => String(v || '').toLowerCase().replace(/\*/g, '').replace(/\s+/g, ' ').trim();
+function impKolom(h) {
+  const t = impNorm(h); let m;
+  if ((m = /^opsi ([a-e])\b/.exec(t))) return 'o' + m[1].toUpperCase();
+  if ((m = /^pernyataan (\d+)/.exec(t))) return +m[1] <= 5 ? 'o' + 'ABCDE'[+m[1] - 1] : (+m[1] <= 10 ? 'p' + m[1] : '');
+  if (/^tipe/.test(t)) return 'tipe'; if (/^(jenjang|kelas)/.test(t)) return 'jenjang'; if (/^(kategori|topik)/.test(t)) return 'kategori';
+  if (/^wacana/.test(t)) return 'wacana'; if (/^(teks soal|soal|pertanyaan)/.test(t)) return 'teks'; if (/^gambar/.test(t)) return 'gambar';
+  if (/^kunci/.test(t)) return 'kunci'; if (/^bobot/.test(t)) return 'bobot'; if (/^pembahasan/.test(t)) return 'pembahasan';
+  return '';
+}
+function impHeader(sh) {
+  for (let r = 0; r < 20; r++) {
+    const row = sh.rows[r]; if (!row) continue;
+    const k = {}; Object.keys(row).forEach(c => { const n = impKolom(row[c].v); if (n && k[n] === undefined) k[n] = +c; });
+    if (k.teks !== undefined && k.kunci !== undefined && k.oA !== undefined) return { r: r, k: k };
+  }
+  return null;
+}
+function impTipe(v, kunci) {
+  const t = impNorm(v);
+  if (!t) return /s/i.test(kunci) ? 'bs' : (kunci.replace(/[^A-E]/gi, '').length > 1 ? 'ganda' : 'tunggal');
+  if (/benar\s*\/?\s*(atau )?salah|^bs$|^b\/s$|pernyataan/.test(t)) return 'bs';
+  if (/lebih dari|kompleks|jawaban ganda|^ganda$/.test(t)) return 'ganda';
+  if (/^1|satu|tunggal|pilihan ganda|^pg$/.test(t)) return 'tunggal';
+  return '';
+}
+function impJenjang(v) {
+  const t = String(v || '').toUpperCase().replace(/KELAS|SEMUA(?! JENJANG)/g, '').replace(/\s+/g, ' ').trim();
+  if (!t || /^UMUM/.test(t)) return '';
+  if (JJ_ALL.indexOf(t) > -1 || JJ_KELAS.indexOf(t) > -1) return t;
+  const n = /^\d+$/.test(t) ? JJ_KELAS.filter(j => j.split(' ')[0] === t) : [];
+  return n.length === 1 ? n[0] : null;
+}
+function impKunci(v, tipe) {
+  const t = String(v || '').toUpperCase().replace(/\bBENAR\b|\bTRUE\b/g, 'B').replace(/\bSALAH\b|\bFALSE\b/g, 'S').replace(/\bDAN\b/g, ',');
+  let a = t.split(/[^A-Z0-9]+/).filter(Boolean);
+  if (a.length === 1 && a[0].length > 1) a = a[0].split('');
+  return tipe === 'bs' ? a : Array.from(new Set(a)).sort();
+}
+const impUid = () => (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : 'im' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 12);
+const impGbrMark = /^\s*\[\[img:\w+\]\]\s*$/gm;
+/** Sidik isi soal untuk mengenali soal yang sama. Gambar tempelan tidak ikut dihitung karena URL-nya baru ada setelah diunggah. */
+function impSidik(q, tanpaGbr) {
+  const n = s => { let x = String(s || '').replace(impGbrMark, ''); if (tanpaGbr) x = x.replace(/^\s*https?:\/\/\S+\s*$/gm, ''); return x.replace(/\s+/g, ' ').trim().toLowerCase(); };
+  const isi = [n(q.teks)].concat(['A', 'B', 'C', 'D', 'E'].map(k => n(q['opsi' + k]))), g = /^\[\[img:/.test(q.gambar || '') || tanpaGbr ? '' : String(q.gambar || '').trim();
+  return isi[0] || g ? [q.tipe, g].concat(isi, String(q.kunci || '')).join('\u0001') : '';
+}
+
+async function impBaca(file) {
+  if (!file) return;
+  if (/\.xls$/i.test(file.name)) throw new Error('Format .xls lama belum didukung. Buka di Excel, pilih Save As, lalu simpan sebagai .xlsx.');
+  if (!/\.xlsx$/i.test(file.name)) throw new Error('Pilih berkas Excel berformat .xlsx.');
+  if (file.size > 30 * 1048576) throw new Error('Berkas lebih dari 30 MB. Kecilkan gambarnya atau bagi menjadi beberapa berkas.');
+  if (!window.fflate) { try { await loadJsImp(IMP_LIB); } catch (e) { throw new Error('Pembaca Excel gagal dimuat. Periksa koneksi lalu coba lagi.'); } }
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  if (bytes[0] === 0xD0 && bytes[1] === 0xCF) throw new Error('Berkas ini berpassword atau berformat .xls lama. Simpan ulang sebagai .xlsx tanpa password.');
+  let wb; try { wb = xlBuka(bytes); } catch (e) { throw new Error(/Isi berkas/.test(e.message) ? e.message : 'Berkas Excel rusak atau tidak bisa dibuka.'); }
+  const bank = await api('bankList', {}); cache.bk = { data: bank, t: Date.now() };
+
+  /* sheet soal: utamakan yang bernama "Soal"; sheet contoh tidak pernah diimpor */
+  const cari = wb.sheets.filter(s => !/^(contoh|petunjuk)/i.test(s.nama)).sort((a, b) => (impNorm(b.nama) === 'soal') - (impNorm(a.nama) === 'soal'));
+  let sh = null, hd = null;
+  for (const s of cari) { const x = wb.baca(s), h = impHeader(x); if (h) { sh = x; hd = h; break; } }
+  if (!sh) throw new Error('Kolom soal tidak ditemukan. Pakai template dari tombol Unduh template, dan jangan mengubah judul kolomnya.');
+
+  const warn = [], W = {}, k = hd.k;
+  const pasangGbr = async g => {
+    const img = await readImage(new File([g.bytes], 'excel.' + g.ext, { type: g.mime }), 1400), id = 'x' + Math.random().toString(36).slice(2, 11);
+    PENDING[id] = { data: img.data, name: img.name, mime: img.mime, kind: 'soal' }; return '[[img:' + id + ']]';
+  };
+  const tambah = (a, b) => (a ? a.replace(/\s+$/, '') + '\n' : '') + b;
+
+  /* sheet Wacana: kolom nama + isi */
+  const ws = wb.sheets.find(s => impNorm(s.nama) === 'wacana');
+  if (ws) {
+    const w = wb.baca(ws); let hr = -1, kn = 0, ki = 1;
+    for (let r = 0; r < 20 && hr < 0; r++) { const row = w.rows[r] || {}; const n = Object.keys(row).find(c => /^nama wacana/.test(impNorm(row[c].v))), i = Object.keys(row).find(c => /^isi wacana/.test(impNorm(row[c].v))); if (n !== undefined && i !== undefined) { hr = r; kn = +n; ki = +i; } }
+    if (hr > -1) {
+      const nr = new Set(Object.keys(w.rows).map(Number).concat(w.gbr.map(g => g.r)).filter(r => r > hr));
+      for (const r of Array.from(nr).sort((a, b) => a - b)) {
+        const row = w.rows[r] || {}, nm = ((row[kn] || {}).v || '').trim(); let isi = ((row[ki] || {}).v || '').trim(), salah = (row[ki] || {}).err || '';
+        const gs = w.gbr.filter(g => g.r === r);
+        if (!nm && !isi && !gs.length) continue;
+        if (!nm) { warn.push('Sheet Wacana baris ' + (r + 1) + ': nama wacana kosong, jadi tidak bisa dipakai soal mana pun.'); continue; }
+        const key = nm.toLowerCase(); if (W[key]) { W[key].err = 'nama "' + nm + '" dipakai lebih dari satu baris di sheet Wacana'; continue; }
+        for (const g of gs) { if (g.mime) isi = tambah(isi, await pasangGbr(g)); else salah = 'gambar .' + g.ext + ' tidak didukung. Simpan sebagai PNG atau JPG'; }
+        if (isi.length > 20000) salah = 'isi wacana lebih dari 20.000 karakter';
+        W[key] = { id: impUid(), judul: nm.slice(0, 80), isi: isi, err: salah };
+      }
+    }
+  }
+  const wApp = {}; (bank.wacana || []).forEach(w => { wApp[w.judul.trim().toLowerCase()] = w; });
+  Object.keys(W).forEach(key => {
+    const w = W[key], ada = wApp[key];
+    if (!w.isi && !w.err) { if (ada) { w.id = ada.id; w.ada = true; } else w.err = 'isi wacana "' + w.judul + '" di sheet Wacana masih kosong'; return; }
+    const sama = (bank.wacana || []).find(x => x.isi.trim() === w.isi);
+    if (sama) { w.id = sama.id; w.ada = true; }
+    else if (ada && w.isi) { w.bentrok = true; }
+  });
+
+  /* baris soal */
+  const punya = {}, punyaG = {}; bank.questions.forEach(q => { const a = impSidik(q), b = impSidik(q, true); if (a) punya[a] = 1; if (b) punyaG[b] = 1; });
+  const out = [], lihat = {};
+  const nr = new Set(Object.keys(sh.rows).map(Number).concat(sh.gbr.map(g => g.r)).filter(r => r > hd.r));
+  for (const r of Array.from(nr).sort((a, b) => a - b)) {
+    const row = sh.rows[r] || {}, sel = n => (k[n] === undefined ? '' : ((row[k[n]] || {}).v || '').trim());
+    const gs = sh.gbr.filter(g => g.r === r), isiCol = ['teks', 'gambar', 'oA', 'oB', 'oC', 'oD', 'oE', 'kunci', 'pembahasan'];
+    if (!gs.length && !isiCol.some(n => sel(n) || (row[k[n]] || {}).err)) continue;
+    if (out.length >= IMP_MAX) { warn.push('Hanya ' + IMP_MAX + ' soal pertama yang dibaca. Pindahkan sisanya ke berkas lain.'); break; }
+    const e = [], tipe = impTipe(sel('tipe'), sel('kunci'));
+    if (!tipe) e.push('Tipe soal "' + sel('tipe') + '" tidak dikenal. Pilih dari daftar di kolom Tipe soal');
+    Object.keys(k).forEach(n => { const c = row[k[n]]; if (c && c.err) e.push('Kolom ' + impNama(n) + ' ' + c.err); });
+    const q = { id: impUid(), baris: r + 1, tipe: tipe || 'tunggal', teks: sel('teks'), gambar: sel('gambar'), kategori: sel('kategori').replace(/\s+/g, ' ').slice(0, 60), pembahasan: sel('pembahasan') };
+    const ops = {}; ['A', 'B', 'C', 'D', 'E'].forEach(x => { ops['o' + x] = sel('o' + x); }); [6, 7, 8, 9, 10].forEach(x => { ops['p' + x] = sel('p' + x); });
+    if (q.gambar && !/^https?:\/\//i.test(q.gambar)) { e.push('Kolom Gambar harus berisi URL yang diawali https://, atau tempel gambarnya di sel itu'); q.gambar = ''; }
+    let adaGbr = false;
+    for (const g of gs) {
+      if (!g.mime) { e.push('Gambar .' + g.ext + ' tidak didukung. Simpan sebagai PNG atau JPG lalu tempel lagi'); continue; }
+      const m = await pasangGbr(g), n = Object.keys(k).find(x => k[x] === g.c); adaGbr = true;
+      if (/^(o[A-E]|p\d+)$/.test(n || '')) ops[n] = tambah(ops[n], m); else if (n === 'pembahasan') q.pembahasan = tambah(q.pembahasan, m); else if (!q.gambar) q.gambar = m; else q.teks = tambah(q.teks, m);
+    }
+    const jj = impJenjang(sel('jenjang')); if (jj === null) e.push('Jenjang "' + sel('jenjang') + '" tidak dikenal. Pilih dari daftar'); q.jenjang = jj || '';
+    const bb = sel('bobot') ? Number(sel('bobot').replace(',', '.')) : 1; if (!(bb >= 1 && bb <= 100)) e.push('Bobot harus angka 1 sampai 100'); q.bobot = bb >= 1 && bb <= 100 ? bb : 1;
+    if (!q.teks && !q.gambar) e.push('Teks soal masih kosong');
+    if (q.teks.length > 4000) e.push('Teks soal lebih dari 4.000 karakter');
+    if (q.pembahasan.length > 3000) e.push('Pembahasan lebih dari 3.000 karakter');
+    ['A', 'B', 'C', 'D', 'E'].forEach(x => { q['opsi' + x] = ''; });
+    const kk = impKunci(sel('kunci'), tipe);
+    if (tipe === 'bs') {
+      const st = ['oA', 'oB', 'oC', 'oD', 'oE', 'p6', 'p7', 'p8', 'p9', 'p10'].map(n => ops[n]); while (st.length && !st[st.length - 1]) st.pop();
+      if (st.length < 2) e.push('Soal Benar/Salah memerlukan minimal 2 pernyataan (mulai dari kolom Opsi A)');
+      else if (st.some(x => !x)) e.push('Ada pernyataan kosong di tengah. Isi berurutan tanpa melompat');
+      if (st.some(x => x.length > 1000)) e.push('Ada pernyataan lebih dari 1.000 karakter');
+      if (!kk.length) e.push('Kunci masih kosong. Contoh untuk ' + (st.length || 3) + ' pernyataan: ' + Array.from({ length: st.length || 3 }, (x, i) => (i % 2 ? 'S' : 'B')).join(','));
+      else if (kk.some(x => x !== 'B' && x !== 'S')) e.push('Kunci Benar/Salah hanya boleh berisi B dan S');
+      else if (st.length > 1 && kk.length !== st.length) e.push('Ada ' + st.length + ' pernyataan, tetapi kuncinya ' + kk.length);
+      q.st = st; q.pernyataan = JSON.stringify(st); q.kunci = kk.join(','); q.opsiA = q.pernyataan;
+    } else {
+      ['A', 'B', 'C', 'D', 'E'].forEach(x => { q['opsi' + x] = ops['o' + x]; if (ops['o' + x].length > 3000) e.push('Opsi ' + x + ' lebih dari 3.000 karakter'); });
+      if ([6, 7, 8, 9, 10].some(x => ops['p' + x])) e.push('Kolom Pernyataan 6-10 hanya untuk tipe Benar/Salah');
+      if (!q.opsiA || !q.opsiB) e.push('Opsi A dan B wajib diisi');
+      const aneh = kk.filter(x => !/^[A-E]$/.test(x));
+      if (!kk.length) e.push('Kunci masih kosong');
+      else if (aneh.length) e.push('Kunci "' + sel('kunci') + '" tidak valid. Isi huruf A sampai E');
+      else {
+        kk.forEach(x => { if (!q['opsi' + x]) e.push('Kunci ' + x + ' mengarah ke opsi yang kosong'); });
+        if (tipe === 'tunggal' && kk.length > 1) e.push('Tipe "1 jawaban" hanya boleh punya 1 kunci. Ganti tipenya ke "Jawaban ganda" bila memang lebih dari satu');
+        if (tipe === 'ganda' && kk.length < 2) e.push('Tipe "Jawaban ganda" memerlukan minimal 2 kunci, contoh: A,C');
+      }
+      q.kunci = kk.join(',');
+    }
+    const wn = sel('wacana'); q.wc = null;
+    if (wn) {
+      const w = W[wn.toLowerCase()], a = wApp[wn.toLowerCase()];
+      if (w) { if (w.err) e.push('Wacana: ' + w.err); else { q.wc = w; } }
+      else if (a) q.wc = { id: a.id, judul: a.judul, isi: a.isi, ada: true };
+      else e.push('Wacana "' + wn + '" tidak ada di sheet Wacana maupun di aplikasi');
+    }
+    const sd = impSidik(q), sg = impSidik(q, true);
+    q.dup = sd && punya[sd] ? 'Sudah ada di Bank Soal' : (adaGbr && sg && punyaG[sg] ? 'Sudah ada di Bank Soal' : '');
+    if (!q.dup && sd) { if (lihat[sd] && !adaGbr) q.dup = 'Sama dengan baris ' + lihat[sd]; else lihat[sd] = q.baris; }
+    q.err = e; out.push(q);
+  }
+  if (!out.length) throw new Error('Sheet "' + sh.nama + '" belum berisi soal. Isi mulai baris ' + (hd.r + 2) + ', simpan, lalu unggah lagi.');
+  Object.keys(W).forEach(key => { const w = W[key]; if (w.bentrok && out.some(q => q.wc === w)) warn.push('Nama "' + w.judul + '" sudah dipakai wacana lain di aplikasi. Wacana dari Excel akan disimpan sebagai "' + w.judul + ' (2)" atau nomor berikutnya, dan wacana lama tidak berubah.'); });
+  Object.assign(IMP, { rows: out, warn: warn, file: file.name, dup: false, selesai: 0, ids: [] });
+  impPeriksa();
+}
+const impNama = n => ({ teks: 'Soal', tipe: 'Tipe soal', kunci: 'Kunci', bobot: 'Bobot' })[n] || (/^o[A-E]$/.test(n) ? 'Opsi ' + n[1] : /^p\d/.test(n) ? 'Pernyataan ' + n.slice(1) : n.charAt(0).toUpperCase() + n.slice(1));
+function loadJsImp(src) { return new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => { s.remove(); no(new Error('gagal')); }; document.head.appendChild(s); }); }
+
+/* ---------- layar ---------- */
+function impBuka() {
+  if (IMP.busy) { toast('Impor sebelumnya masih berjalan. Tunggu sebentar.', 'warn'); return; }
+  if (S.route === 'a-bq' && QE.dirty) { toast('Simpan dulu soal yang sedang diketik, lalu buka Impor Excel.', 'warn'); return; }
+  IMP.ujian = S.route === 'a-q' && QE.exam ? QE.exam.id : '';
+  impAwal();
+  if (!cache.xlist) api('examList', {}, { silent: true }).then(d => { cache.xlist = { data: d, t: Date.now() }; const s = $('#imp-uj'); if (s) s.outerHTML = impUjianSel(); }).catch(() => {});
+}
+function impUjianSel() {
+  return '<select class="inp" id="imp-uj"><option value="">Bank Soal saja</option>' + ((cache.xlist && cache.xlist.data) || []).map(e => '<option value="' + esc(e.id) + '"' + (IMP.ujian === e.id ? ' selected' : '') + '>Bank Soal + ujian: ' + esc(e.judul) + '</option>').join('') + '</select>';
+}
+function impAwal() {
+  openModal({
+    wide: true, noFocus: true, title: 'Impor soal dari Excel',
+    body: '<div class="imp-step"><span class="imp-no">1</span><div class="grow"><b>Unduh template, lalu isi sheet "Soal"</b><p class="sm muted">Kolom bertanda * wajib diisi. Contoh pengisian ada di sheet "Contoh".</p></div><a class="btn btn-sec s" href="' + IMP_TPL + '" download="Template Bank Soal.xlsx">' + ico('download', 'sm') + 'Unduh template</a></div>' +
+      '<div class="imp-step"><span class="imp-no">2</span><div class="grow"><label class="lbl" for="imp-uj">Simpan soal ke</label>' + impUjianSel() + '</div></div>' +
+      '<div class="imp-step"><span class="imp-no">3</span><div class="grow"><b>Unggah Excel yang sudah diisi</b><button type="button" class="imp-drop" id="imp-drop" data-act="imp-pilih">' + ico('upload_file') + '<span><b>Pilih berkas .xlsx</b> atau seret ke sini</span><span class="xs muted">Soal diperiksa dulu. Belum ada yang tersimpan sampai Anda menekan Impor.</span></button></div></div>',
+    foot: '<button class="btn btn-ghost" data-act="modal-close">Tutup</button>'
+  });
+}
+const impSiap = () => IMP.rows.filter(q => !q.err.length && !q.ok && (IMP.dup || !q.dup));
+function impIsi(q) {
+  const o = q.tipe === 'bs' ? (q.st || []).map((s, i) => { const kk = q.kunci.split(',')[i]; return '<div class="imp-o"><b>' + (kk === 'B' ? 'Benar' : kk === 'S' ? 'Salah' : '?') + '</b><span>' + fmt(s) + '</span></div>'; })
+    : ['A', 'B', 'C', 'D', 'E'].filter(x => q['opsi' + x]).map(x => '<div class="imp-o' + (q.kunci.split(',').indexOf(x) > -1 ? ' key' : '') + '"><b>' + x + '</b><span>' + fmt(q['opsi' + x]) + '</span></div>');
+  return (q.wc ? '<div style="margin-bottom:6px">' + chip(q.wc.judul, 'teal') + '</div>' : '') + '<div>' + (fmt(q.teks) || '<span class="muted">(tanpa teks)</span>') + '</div>' + (q.gambar ? '<img class="qimg" src="' + esc(imgSrc(q.gambar)) + '" alt="Gambar soal">' : '') + '<div class="imp-os">' + o.join('') + '</div>' + (q.pembahasan ? '<details class="xs"><summary class="muted">Pembahasan</summary><div class="sm">' + fmt(q.pembahasan) + '</div></details>' : '');
+}
+function impPeriksa() {
+  const R = IMP.rows, bad = R.filter(q => q.err.length), dup = R.filter(q => !q.err.length && q.dup), siap = impSiap();
+  const uj = ((cache.xlist && cache.xlist.data) || []).find(e => e.id === IMP.ujian);
+  const urut = bad.concat(R.filter(q => !q.err.length));
+  openModal({
+    wide: true, noFocus: true, title: 'Periksa sebelum diimpor',
+    body: '<div class="row gap-s wrapf" style="margin-bottom:12px">' + chip(siap.length + ' siap diimpor', 'green') + (bad.length ? chip(bad.length + ' perlu diperbaiki', 'red') : '') + (dup.length ? chip(dup.length + ' sudah ada', 'amber') : '') + '<span class="xs muted">' + esc(IMP.file) + (uj ? ' ke Bank Soal + ' + esc(uj.judul) : ' ke Bank Soal') + '</span></div>' +
+      (bad.length ? '<div class="note" style="margin-bottom:10px">' + ico('info', 'sm') + '<span>Soal yang siap bisa langsung diimpor. Perbaiki baris merah di Excel, lalu unggah berkas yang sama lagi. Soal yang sudah masuk otomatis dilewati.</span></div>' : '') +
+      IMP.warn.map(w => '<div class="note" style="margin-bottom:10px">' + ico('warning', 'sm') + '<span>' + esc(w) + '</span></div>').join('') +
+      (dup.length ? '<label class="row gap-s sm" style="cursor:pointer;margin-bottom:10px"><input type="checkbox" class="chk" id="imp-dup"' + (IMP.dup ? ' checked' : '') + '> Tetap impor ' + dup.length + ' soal yang sudah ada</label>' : '') +
+      '<div class="imp-list">' + urut.map(q => '<div class="imp-q' + (q.err.length ? ' bad' : (q.dup && !IMP.dup ? ' skip' : '')) + '"><div class="row gap-s wrapf" style="margin-bottom:6px"><b class="sm">Baris ' + q.baris + '</b>' + chip(TIPE_LB[q.tipe], 'gray') + chip(jjLabel(q.jenjang), 'blue') + (q.kategori ? chip(q.kategori, 'gray') : '') + (q.bobot !== 1 ? chip(q.bobot + ' poin', 'gray') : '') + (q.dup ? chip(q.dup, 'amber') : '') + '</div>' + (q.err.length ? '<ul class="imp-err">' + q.err.map(x => '<li>' + esc(x) + '.</li>').join('') + '</ul>' : '') + '<div class="sm">' + impIsi(q) + '</div></div>').join('') + '</div>',
+    foot: '<button class="btn btn-ghost" data-act="imp-ulang">Pilih berkas lain</button><button class="btn btn-pri" id="imp-go" data-act="imp-go"' + (siap.length ? '' : ' disabled') + '>' + ico('library_add', 'sm') + (siap.length ? 'Impor ' + siap.length + ' soal' : 'Tidak ada yang bisa diimpor') + '</button>'
+  });
+}
+async function impJalan() {
+  const list = impSiap(); if (!list.length || IMP.busy) return;
+  IMP.busy = true; const total = list.length; let n = 0;
+  const ujian = IMP.ujian, tulis = t => { const b = $('#imp-go'); if (b) b.textContent = t; };
+  try {
+    for (let i = 0; i < list.length; i += IMP_KIRIM) {
+      const bag = list.slice(i, i + IMP_KIRIM), wc = {};
+      tulis('Menyimpan ' + n + ' dari ' + total + '...');
+      for (const q of bag) { await flushImages(q); if (q.wc && !q.wc.ada && !wc[q.wc.id]) { await flushImages(q.wc); wc[q.wc.id] = { id: q.wc.id, judul: q.wc.judul, isi: q.wc.isi }; } }
+      await api('bankImport', {
+        wacana: Object.keys(wc).map(x => wc[x]),
+        soal: bag.map(q => ({ id: q.id, baris: q.baris, tipe: q.tipe, teks: q.teks, gambar: q.gambar, opsiA: q.opsiA, opsiB: q.opsiB, opsiC: q.opsiC, opsiD: q.opsiD, opsiE: q.opsiE, pernyataan: q.pernyataan, kunci: q.kunci, bobot: q.bobot, pembahasan: q.pembahasan, jenjang: q.jenjang, kategori: q.kategori, idWacana: q.wc ? q.wc.id : '' }))
+      });
+      bag.forEach(q => { q.ok = true; IMP.ids.push(q.id); }); n += bag.length;
+    }
+    if (ujian) { tulis('Memasukkan ke ujian...'); await api('bankPick', { idUjian: ujian, ids: IMP.ids }); }
+  } catch (e) {
+    bust('bk');
+    /* id soal tetap sama, jadi menekan Impor lagi melanjutkan sisanya tanpa membuat soal ganda */
+    const pesan = /Aksi tidak dikenal/i.test(e.message) ? 'Kode.gs di server belum versi terbaru. Perbarui lalu Deploy > New version.' : e.message;
+    const b = $('#imp-go'); if (b) b.innerHTML = ico('refresh', 'sm') + (n < total ? 'Lanjutkan (' + (total - n) + ' soal lagi)' : 'Coba masukkan ke ujian lagi');
+    IMP.busy = false;
+    if (n >= total && ujian) IMP.sisaUjian = ujian;
+    throw new Error((n ? n + ' soal sudah tersimpan di Bank Soal. ' : '') + pesan);
+  }
+  await impSelesai(total, ujian);
+}
+async function impSelesai(total, ujian) {
+  IMP.busy = false; IMP.sisaUjian = '';
+  bust('bk'); bust('ql:'); bust('xlist'); bust('pub');
+  if ($('#imp-go')) closeModal();
+  toast(total + ' soal berhasil diimpor ke Bank Soal' + (ujian ? ' dan ujian' : '') + '.', 'success');
+  if (S.route === 'a-q' && ujian && QE.exam && QE.exam.id === ujian) {
+    const d = await api('questionList', { idUjian: ujian }); cache['ql:' + ujian] = { data: d };
+    QE.qs = d.questions; QE.wl = d.wacana || []; QE.dirty = false; adminBody(examQShell()); return;
+  }
+  if (S.route === 'a-bank' || S.route === 'a-bq') { Object.assign(KB, { q: '', j: '', t: '', k: '', w: '', tab: 'soal', page: 99999 }); go('a-bank'); }
+}
+Object.assign(ACT, {
+  'imp-open': () => impBuka(),
+  'imp-ulang': () => { if (!IMP.busy) impAwal(); },
+  'imp-pilih': el => { const i = document.createElement('input'); i.type = 'file'; i.accept = '.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'; i.onchange = () => run(el, () => impBaca(i.files[0])); i.click(); },
+  'imp-go': el => run(el, async () => {
+    if (IMP.sisaUjian) { await api('bankPick', { idUjian: IMP.sisaUjian, ids: IMP.ids }); return impSelesai(IMP.ids.length, IMP.sisaUjian); }
+    return impJalan();
+  })
+});
+document.addEventListener('change', ev => {
+  if (ev.target.id === 'imp-uj') IMP.ujian = ev.target.value;
+  else if (ev.target.id === 'imp-dup' && !IMP.busy) { IMP.dup = ev.target.checked; impPeriksa(); }
+});
+['dragover', 'dragleave', 'drop'].forEach(n => document.addEventListener(n, ev => {
+  const d = $('#imp-drop'); if (!d) return;
+  ev.preventDefault(); d.classList.toggle('on', n === 'dragover');
+  if (n === 'drop' && ev.dataTransfer && ev.dataTransfer.files[0]) run(d, () => impBaca(ev.dataTransfer.files[0]));
+}));
+
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
 
 })();

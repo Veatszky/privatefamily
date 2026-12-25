@@ -125,3 +125,14 @@ Yang perlu diketahui:
 - Tanpa payment gateway tidak ada konfirmasi otomatis dari bank. Admin tetap mencocokkan nominal, ID transaksi, dan jam di riwayat aplikasi merchant sebelum klik Setujui.
 - Konversi statis ke dinamis tidak diterbitkan resmi oleh penyedia QRIS. Umumnya aplikasi pembayaran membacanya dengan benar, tetapi hasilnya bisa berbeda antar aplikasi, jadi selalu uji dulu (langkah 3). Bila ada aplikasi yang tetap meminta nominal, pembeli diminta mengetik nominal yang tertera.
 - Bila QRIS diganti lewat jalur lama atau dihapus, form kembali ke perilaku sebelumnya (gambar statis atau hanya Transfer BCA).
+
+## Pembaruan 2.10.0: impor soal dari Excel
+
+Urutan pasang: `backupDatabase`, ganti `Kode.gs`, Deploy > Manage deployments > **New version**, lalu push seluruh folder `public` (versi berkas 202612252300). `Notifikasi.gs` tidak berubah dan tidak ada izin baru.
+Berkas baru di `public`: `js/vendor/fflate.min.js` dan `template/Template-Bank-Soal.xlsx`.
+
+- Tombol **Impor Excel** ada di Bank Soal, Editor Bank Soal, dan Ujian & Soal > Atur soal. Template diunduh dari jendela yang sama.
+- Soal bisa disimpan ke Bank Soal saja, atau sekaligus dimasukkan ke satu ujian.
+- Semua baris diperiksa dan ditampilkan dulu. Baris yang salah diberi keterangan, baris yang benar tetap bisa diimpor. Soal yang sudah ada di Bank Soal dilewati.
+- Gambar boleh ditempel langsung di sel Soal, Gambar, Opsi, Pembahasan, atau Isi wacana (PNG/JPG, diletakkan di atas sel).
+- Maksimal 300 soal per berkas. Soal hasil impor bisa dicari di Bank Soal dengan kata "Impor Excel".

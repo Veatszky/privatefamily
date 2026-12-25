@@ -14,7 +14,7 @@
 const TZ = 'Asia/Jakarta';
 const SESSION_TTL = 21600; // 6 jam (cache progres ujian)
 const TOKEN_TTL_MS = 12 * 3600 * 1000; // masa berlaku token login
-const APP_VERSION = '2.9.0';
+const APP_VERSION = '2.10.0';
 const PUB_CACHE_KEY = 'pf_pub_v1';
 const JENJANG = ['SD', 'SMP', 'SMA', 'SMK'];
 const JENJANG_BANK = ['SD', 'SMP', 'SMA', 'SMK', '4 SD', '5 SD', '6 SD', '7 SMP', '8 SMP', '9 SMP', '10 SMA', '11 SMA', '12 SMA', '10 SMK', '11 SMK', '12 SMK'];
@@ -1953,7 +1953,7 @@ function questionList_(p) {
 }
 
 /** Validasi & normalisasi satu soal (dipakai editor ujian maupun editor bank soal). */
-function qFields_(p) {
+function qFields_(p, jatah) {
   const tipe = p.tipe === 'bs' ? 'bs' : (p.tipe === 'ganda' ? 'ganda' : 'tunggal');
   const teks = String(p.teks || '').trim().slice(0, 4000);
   const gambar = str_(p.gambar, 500);
@@ -1981,7 +1981,7 @@ function qFields_(p) {
     if (tipe === 'ganda' && keys.length < 2) throw new Error('Tipe jawaban ganda memerlukan minimal 2 kunci.');
   }
   const bobot = num_(p.bobot) > 0 ? num_(p.bobot) : 1;
-  const bud = { n: 4 };
+  const bud = jatah || { n: 4 };
   if (tipe !== 'bs') ['A', 'B', 'C', 'D', 'E'].forEach(function (k) { opsi[k] = imgLines_(opsi[k], bud); });
   return { tipe: tipe, wacana: imgLines_(String(p.wacana || '').trim().slice(0, 20000), bud), teks: imgLines_(teks, bud), gambar: gambar, opsiA: opsi.A, opsiB: opsi.B, opsiC: opsi.C, opsiD: opsi.D, opsiE: opsi.E, kunci: keys.join(','), bobot: bobot, pembahasan: imgLines_(String(p.pembahasan || '').trim().slice(0, 3000), bud) };
 }
@@ -2064,6 +2064,59 @@ function bankSave_(p) {
     if (id) { const old = byId_(t, id); const cand = soalIds_(old); updateRow_(t, old, f); trashUnreferenced_(cand); }
     else { id = uuid_(); f.id = id; f.sumber = 'Bank Soal'; f.createdAt = nowIso_(); append_('Bank', [f]); }
     return { id: id };
+  });
+}
+
+/**
+ * Impor banyak soal sekaligus dari Excel (dibaca dan diperiksa di browser, divalidasi ulang di sini).
+ * Id soal dan wacana dibuat browser: bila koneksi putus lalu dikirim ulang, soal yang sudah masuk dilewati, tidak menjadi ganda.
+ */
+function bankImport_(p) {
+  const list = Array.isArray(p.soal) ? p.soal : [], wac = Array.isArray(p.wacana) ? p.wacana : [];
+  if (!list.length || list.length > 50) throw new Error('Kirim 1 sampai 50 soal per tahap.');
+  const cekId = function (v) { const s = String(v || ''); if (!/^[\w\-]{8,60}$/.test(s)) throw new Error('ID impor tidak valid. Unggah ulang berkasnya.'); return s; };
+  const ada = {}; readTable_('Bank').rows.forEach(function (r) { ada[String(r.id)] = true; });
+  const adaW = {}; readTable_('Wacana').rows.forEach(function (r) { adaW[String(r.id)] = true; });
+  /* pengunduhan gambar dari halaman hosting dibatasi per tahap supaya permintaan tidak melewati batas waktu */
+  const bud = { n: 10 };
+  const siap = [];
+  list.forEach(function (s) {
+    const id = cekId(s.id);
+    if (ada[id]) return;
+    let f;
+    try { f = qFields_(s, bud); } catch (e) { throw new Error('Baris ' + (num_(s.baris) || '?') + ': ' + e.message); }
+    f.id = id; f.wacana = ''; f.idWacana = str_(s.idWacana, 60);
+    f.jenjang = JENJANG_BANK.indexOf(s.jenjang) > -1 ? s.jenjang : '';
+    f.kategori = str_(s.kategori, 60);
+    f.sumber = 'Impor Excel';
+    siap.push(f);
+  });
+  const wsiap = wac.filter(function (w) { return !adaW[cekId(w.id)]; }).map(function (w) {
+    const isi = wacanaClean_(imgLines_(w.isi, bud));
+    if (!isi) throw new Error('Isi wacana "' + str_(w.judul, 80) + '" kosong.');
+    return { id: String(w.id), judul: str_(w.judul, 80), isi: isi };
+  });
+  return withLock_(function () {
+    const wt = readTable_('Wacana'), bt = readTable_('Bank');
+    const punyaW = {}, nama = {};
+    wt.rows.forEach(function (w) { punyaW[String(w.id)] = true; nama[String(w.judul || '').trim().toLowerCase()] = true; });
+    const t0 = Date.now(), wbaru = [];
+    wsiap.forEach(function (w, i) {
+      if (punyaW[w.id]) return;
+      let judul = w.judul || wacanaNamaBaru_(wt.rows.concat(wbaru));
+      for (let n = 2; nama[judul.toLowerCase()]; n++) judul = (w.judul || 'Wacana').slice(0, 74) + ' (' + n + ')';
+      nama[judul.toLowerCase()] = true; punyaW[w.id] = true;
+      wbaru.push({ id: w.id, judul: judul, isi: w.isi, createdAt: new Date(t0 + i).toISOString() });
+    });
+    const punyaS = {}; bt.rows.forEach(function (r) { punyaS[String(r.id)] = true; });
+    const baru = siap.filter(function (f) { return !punyaS[f.id]; });
+    baru.forEach(function (f, i) {
+      if (f.idWacana && !punyaW[f.idWacana]) throw new Error('Wacana untuk salah satu soal tidak ditemukan (mungkin baru dihapus). Unggah ulang berkasnya.');
+      f.createdAt = new Date(t0 + i).toISOString(); /* selisih 1 ms menjaga urutan sama dengan Excel */
+    });
+    append_('Wacana', wbaru);
+    append_('Bank', baru);
+    return { added: baru.length, skipped: list.length - baru.length, wacana: wbaru.length };
   });
 }
 
@@ -2647,6 +2700,7 @@ const ROUTES = {
   wacanaDelete: ['admin', wacanaDelete_],
   bankList: ['admin', bankList_],
   bankSave: ['admin', bankSave_],
+  bankImport: ['admin', bankImport_],
   bankDelete: ['admin', bankDelete_],
   bankPick: ['admin', bankPick_],
   resultsList: ['admin', resultsList_],
