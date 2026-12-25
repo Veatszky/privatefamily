@@ -47,3 +47,81 @@ Urutan pasang sama seperti sebelumnya: jalankan `backupDatabase`, ganti Kode.gs,
   Peserta mengambil kodenya di **Cek status pembayaran**.
 - Kolom baru `tipe`, `kodeRef`, `wa` di sheet `Kode_Redeem` dibuat otomatis.
 - Pembahasan soal boleh berisi URL gambar (satu URL per baris) atau gambar yang diunggah.
+
+## Pembaruan 2.5.1: perbaikan Buka Pembahasan dan URL gambar
+
+Urutan pasang: `backupDatabase`, ganti Kode.gs, **jalankan fungsi `backupDatabase` (atau fungsi apa saja) sekali dari editor lalu setujui izin baru**, Deploy > Manage deployments > New version, lalu deploy frontend.
+
+- Pesan "Aksi tidak dikenal" di menu Buka Pembahasan berarti backend yang aktif belum versi 2.5.x. Pastikan deployment memakai **New version** dari Kode.gs terbaru.
+- Menu Buka Pembahasan sekarang juga menerima kode akses ujian berbayar yang sudah memuat pembahasan.
+- URL halaman hosting gambar (mis. yourimageshare.com/ib/...) di kolom soal, opsi, wacana, dan pembahasan otomatis diunduh dan disimpan ke Drive saat kolom ditinggalkan atau soal disimpan, sehingga tampil sebagai gambar.
+  Fitur ini memakai UrlFetchApp, jadi Google akan meminta izin "terhubung ke layanan eksternal" satu kali.
+  Tanpa izin, soal tetap tersimpan dan URL tampil sebagai tautan seperti sebelumnya.
+
+## Pembaruan 2.6.0: slideshow testimoni dan Bank Soal per halaman
+
+Urutan pasang: `backupDatabase`, ganti Kode.gs, Deploy > New version, lalu deploy frontend (versi berkas 202612210700).
+
+- **Slideshow testimoni** di beranda aktif otomatis bila testimoni yang tampil 7 atau lebih (6 ke bawah tetap berupa kartu biasa).
+  Durasi diatur di Pengaturan Beranda > kartu Testimoni Siswa (2 sampai 10 detik, tersimpan otomatis). Pengunjung bisa menjeda dan melanjutkan.
+  Desktop menampilkan 3 testimoni per slide, tablet 2, HP 1. Slideshow juga berhenti sementara saat kursor di atasnya.
+  Beranda kini memuat sampai 30 testimoni terbaru (sebelumnya 12).
+- **Bank Soal per halaman**: pilih 10, 15, 20, atau 30 soal per halaman (pilihan diingat di peramban), sisanya di halaman berikutnya.
+  Kotak centang di judul tabel memilih soal di halaman itu saja. Untuk memilih semua hasil filter, klik "Pilih semua N soal".
+
+## Pembaruan 2.7.0: kode redeem yang sudah dipakai, Buka Pembahasan, dan paket bundling
+
+Urutan pasang: `backupDatabase`, ganti Kode.gs, Deploy > Manage deployments > **New version**, lalu deploy frontend (versi berkas 202612212000).
+
+- **Kode akses ujian yang sudah dipakai** (di kolom "Gunakan kode" maupun menu Buka Pembahasan): bila pembahasan belum dibeli muncul dialog "Ujian ini sudah dikerjakan" dengan tombol Beli pembahasan (harga tampil), Lihat skor, dan Nanti saja. Bila pembahasan sudah dimiliki, hasilnya langsung terbuka.
+- **Menu Buka Pembahasan** menerima tiga jenis kode (pembahasan, akses ujian, paket) dan menjelaskannya di dalam jendela.
+- **Paket bundling**: kode paket yang sudah dipakai bisa dimasukkan di Buka Pembahasan untuk membuka pembahasan semua ujian yang sudah selesai, tanpa bayar lagi. Kartu paket dan jendela paket menjelaskan bahwa pembahasan sudah termasuk, dan persentase "Hemat" kini memperhitungkan nilai pembahasan.
+
+## Pembaruan 2.8.0: notifikasi WhatsApp ke admin dan urutan paket
+
+**Berkas baru: `Notifikasi.gs`.** Di editor Apps Script klik **+ > Skrip**, beri nama `Notifikasi`, tempel isinya. Lalu ganti `Kode.gs`, dan Deploy > Manage deployments > **New version**. Frontend: deploy berkas versi 202612222100.
+
+Langkah aktivasi (sekali saja):
+1. Di Pengaturan Beranda > Identitas & Kontak, isi **WhatsApp admin** (format 62... atau 08...), klik Simpan identitas.
+2. Di kartu **Notifikasi WhatsApp (Fonnte)**, tempel **Token Fonnte**, klik Simpan pengaturan. Token disimpan di Script Properties, tidak pernah tampil lagi dan tidak masuk Sheets atau GitHub. (Alternatif: jalankan `aturTokenFonnte` dari editor.)
+3. Di editor, jalankan fungsi **`aktifkanNotifikasi`** sekali, lalu setujui izin "terhubung ke layanan eksternal". Ini juga memasang pengulangan otomatis tiap 5 menit untuk pesan yang gagal (maks. 3 kali).
+4. Klik **Kirim pesan uji ke admin** dan cek WhatsApp Anda.
+
+Isi notifikasi ke admin: pembelian ujian, paket bundling, pembahasan saja (termasuk upgrade), bukti pembayaran yang dikirim ulang, dan bukti bayar tagihan les. Pesan memuat nama, jenis, nominal, voucher, dan info transfer.
+Pesan ke pembeli/siswa (diterima, disetujui beserta kode, ditolak, tagihan lunas) **nonaktif secara bawaan**; aktifkan lewat saklar "Pesan ke pembeli / siswa".
+Bila Fonnte atau token bermasalah, transaksi tetap berjalan normal; pesan gagal masuk sheet `AntrianNotif` dan dicoba ulang.
+
+- Beranda dan Simulasi Tes: kartu ujian biasa di atas, Paket Bundling di bawahnya.
+
+## Pembaruan 2.8.1: hapus banyak soal sekaligus dari ujian
+
+Ganti `Kode.gs` (Deploy > New version) dan deploy frontend (versi berkas 202612220700).
+Di Ujian & Soal > Editor Soal, setiap soal punya kotak centang. Centang soal yang mau dikeluarkan (atau "Pilih semua"), lalu klik **Hapus yang dicentang**. Soal di Bank Soal tidak ikut terhapus, dan nomor soal otomatis terurut ulang.
+
+## Pembaruan 2.9.0: QRIS dinamis tanpa payment gateway
+
+Saat pembeli memilih QRIS, QR yang tampil sudah berisi nominal yang harus dibayar. Contoh: akses Rp7.000 menghasilkan QR Rp7.000; bila "Tambah pembahasan soal" dicentang, QR langsung berganti menjadi Rp12.000; voucher ikut mengurangi nominal di QR. Tagihan les siswa juga memakai QR bernominal.
+
+Cara kerjanya: teks QRIS statis milik Anda diubah di browser pembeli (tag 01 menjadi 12, nominal disisipkan di tag 54, CRC dihitung ulang). Tidak ada pihak ketiga dan tidak ada biaya tambahan. Uang tetap masuk ke merchant QRIS Anda seperti biasa.
+
+Urutan pasang:
+1. Jalankan `backupDatabase` dari editor Apps Script.
+2. Ganti seluruh isi `Kode.gs`, simpan, lalu Deploy > Manage deployments > **New version**. `Notifikasi.gs` tidak berubah. Tidak ada izin baru.
+3. Frontend: salin folder `public` versi ini, termasuk folder baru **`public/js/vendor/`** (`qrcode.min.js` untuk membuat QR, `jsQR.min.js` untuk membaca gambar QRIS di halaman admin). Push ke GitHub (versi berkas 202612251700).
+
+Aktivasi (sekali saja):
+1. Login admin, buka **Pembayaran & Kode > tab Metode Pembayaran**.
+2. Klik **Unggah gambar QRIS**, pilih gambar QRIS asli dari aplikasi merchant (mis. GoBiz > QRIS > unduh). Sistem membaca isi QR dan menampilkan nama merchant untuk dikonfirmasi.
+   Bila gambar tidak terbaca, buka "Tempel teks QRIS" dan tempel teks hasil scan aplikasi pembaca QR biasa (diawali `000201`).
+3. Di kartu **Uji sebelum dipakai**, buat QR Rp1.000, scan dengan dua atau tiga aplikasi (GoPay, DANA, OVO, ShopeePay, m-banking). Pastikan nominal muncul sendiri, lalu batalkan tanpa membayar.
+
+Perubahan tampilan:
+- Form Beli akses / paket / pembahasan: tab **QRIS (nominal otomatis)** tampil pertama dan terpilih. Ada tombol **Simpan QR** untuk pembeli yang membuka dari HP (simpan ke galeri, lalu scan dari aplikasi pembayaran).
+- Upload bukti tagihan siswa: QR bernominal terbuka otomatis, metode bawaan "Scan QRIS".
+- Pengaturan QRIS pindah dari Pengaturan Akun ke **Pembayaran & Kode > Metode Pembayaran**, satu tempat dengan teks rekening transfer, alat uji QR, dan panduan verifikasi.
+- Tab Metode Pembayaran memberi tanda **!** selama QRIS dinamis belum aktif.
+
+Yang perlu diketahui:
+- Tanpa payment gateway tidak ada konfirmasi otomatis dari bank. Admin tetap mencocokkan nominal, ID transaksi, dan jam di riwayat aplikasi merchant sebelum klik Setujui.
+- Konversi statis ke dinamis tidak diterbitkan resmi oleh penyedia QRIS. Umumnya aplikasi pembayaran membacanya dengan benar, tetapi hasilnya bisa berbeda antar aplikasi, jadi selalu uji dulu (langkah 3). Bila ada aplikasi yang tetap meminta nominal, pembeli diminta mengetik nominal yang tertera.
+- Bila QRIS diganti lewat jalur lama atau dihapus, form kembali ke perilaku sebelumnya (gambar statis atau hanya Transfer BCA).

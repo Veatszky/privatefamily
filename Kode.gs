@@ -14,7 +14,7 @@
 const TZ = 'Asia/Jakarta';
 const SESSION_TTL = 21600; // 6 jam (cache progres ujian)
 const TOKEN_TTL_MS = 12 * 3600 * 1000; // masa berlaku token login
-const APP_VERSION = '2.8.1';
+const APP_VERSION = '2.9.0';
 const PUB_CACHE_KEY = 'pf_pub_v1';
 const JENJANG = ['SD', 'SMP', 'SMA', 'SMK'];
 const JENJANG_BANK = ['SD', 'SMP', 'SMA', 'SMK', '4 SD', '5 SD', '6 SD', '7 SMP', '8 SMP', '9 SMP', '10 SMA', '11 SMA', '12 SMA', '10 SMK', '11 SMK', '12 SMK'];
@@ -1519,7 +1519,7 @@ function studentDash_(p, sess) {
     exams: exams,
     history: hasil.filter(function (h) { return titles[h.idUjian] !== undefined; }).sort(function (a, b) { return String(b.selesai).localeCompare(String(a.selesai)); }).slice(0, 30).map(function (h) { return { sid: h.id, judul: titles[h.idUjian] || 'Ujian', skor: num_(h.skor), selesai: h.selesai }; }),
     bankInfo: cfg.BANK_INFO || '', waAdmin: cfg.WA_ADMIN || '',
-    ttd: cfg.TTD_URL || '', stempel: cfg.STEMPEL_URL || '', qris: cfg.QRIS_URL || '', adminNama: (readTable_('Users').rows.find(function (r) { return r.role === 'admin'; }) || {}).nama || ''
+    ttd: cfg.TTD_URL || '', stempel: cfg.STEMPEL_URL || '', qris: cfg.QRIS_URL || '', qrisPayload: cfg.QRIS_PAYLOAD || '', adminNama: (readTable_('Users').rows.find(function (r) { return r.role === 'admin'; }) || {}).nama || ''
   };
 }
 
@@ -2489,10 +2489,76 @@ function signatureSave_(p) {
     const oldIds = driveIdsIn_([r ? r.Value : '']);
     let url = '';
     if (!p.hapus) url = saveImage_(p.data, p.name, p.mime, 'UPLOAD_POSTER').url;
+    if (p.kind === 'qris') { const rp = t.rows.find(function (x) { return x.Key === 'QRIS_PAYLOAD'; }); if (rp) updateRow_(t, rp, { Value: '' }); } /* gambar QRIS diganti lewat jalur lama: teks dinamis lama tidak berlaku */
     if (r) updateRow_(t, r, { Value: url }); else append_('AppConfig', [{ Key: key, Value: url, Description: p.kind === 'logo' ? 'Logo aplikasi' : p.kind === 'ttdh' ? 'Gambar tanda tangan admin (hasil ujian)' : p.kind === 'stph' ? 'Gambar stempel (hasil ujian)' : p.kind === 'ttd' ? 'Gambar tanda tangan admin (invoice)' : (p.kind === 'qris' ? 'Gambar barcode QRIS pembayaran' : 'Gambar stempel (invoice)') }]);
     trashUnreferenced_(oldIds);
     clearPub_();
     return { url: url };
+  });
+}
+
+// ============================================================
+//  QRIS DINAMIS TANPA PAYMENT GATEWAY
+//  Teks QRIS statis milik merchant disimpan di AppConfig (QRIS_PAYLOAD).
+//  Browser pembeli menyisipkan nominal (tag 54), mengubah tag 01 menjadi 12,
+//  lalu menghitung ulang CRC (tag 63). Pembayaran tetap diverifikasi admin.
+// ============================================================
+
+function qrisCrc_(s) {
+  let c = 0xFFFF;
+  for (let i = 0; i < s.length; i++) {
+    c ^= s.charCodeAt(i) << 8;
+    for (let j = 0; j < 8; j++) c = c & 0x8000 ? ((c << 1) ^ 0x1021) & 0xFFFF : (c << 1) & 0xFFFF;
+  }
+  return ('000' + c.toString(16).toUpperCase()).slice(-4);
+}
+function qrisTlv_(s) {
+  const out = []; let i = 0;
+  while (i < s.length) {
+    const t = s.substr(i, 2), ln = s.substr(i + 2, 2), n = Number(ln);
+    if (!/^\d{2}$/.test(t) || !/^\d{2}$/.test(ln) || i + 4 + n > s.length) return null;
+    out.push([t, s.substr(i + 4, n)]); i += 4 + n;
+  }
+  return out;
+}
+function qrisSeal_(a) {
+  const s = a.filter(function (x) { return x[0] !== '63'; }).map(function (x) { return x[0] + ('0' + x[1].length).slice(-2) + x[1]; }).join('') + '6304';
+  return s + qrisCrc_(s);
+}
+/** Validasi teks QRIS lalu kembalikan versi statis bersih (tanpa nominal/tip) beserta identitas merchant. */
+function qrisNormal_(raw) {
+  const s = String(raw == null ? '' : raw).replace(/[\r\n]+/g, '').trim();
+  if (s.length > 512) throw new Error('Teks QRIS terlalu panjang.');
+  if (!/^000201/.test(s)) throw new Error('Ini bukan kode QRIS (harus diawali 000201).');
+  const t = qrisTlv_(s);
+  if (!t || !t.length || t[t.length - 1][0] !== '63') throw new Error('Struktur kode QRIS tidak lengkap.');
+  if (qrisCrc_(s.slice(0, -4)) !== s.slice(-4).toUpperCase()) throw new Error('Kode QRIS rusak (CRC tidak cocok).');
+  const g = function (k) { const x = t.find(function (y) { return y[0] === k; }); return x ? x[1] : ''; };
+  if (g('58') !== 'ID' || g('53') !== '360') throw new Error('Bukan QRIS rupiah Indonesia.');
+  if (!g('59')) throw new Error('Nama merchant tidak ditemukan di kode QRIS.');
+  const m51 = qrisTlv_(g('51')) || [];
+  const nm = m51.find(function (x) { return x[0] === '02'; });
+  const base = t.filter(function (x) { return ['54', '55', '56', '57'].indexOf(x[0]) < 0; }).map(function (x) { return x[0] === '01' ? ['01', '11'] : x; });
+  return { payload: qrisSeal_(base), nama: g('59'), kota: g('60'), nmid: nm ? nm[1] : '' };
+}
+/** Admin: simpan QRIS (teks hasil baca gambar di browser + gambar aslinya), atau hapus keduanya. */
+function qrisSave_(p) {
+  const q = p.hapus ? null : qrisNormal_(p.payload);
+  const up = (!p.hapus && p.data) ? saveImage_(p.data, p.name || 'qris.png', p.mime, 'UPLOAD_POSTER') : null;
+  return withLock_(function () {
+    const t = readTable_('AppConfig');
+    const set = function (k, v, d) {
+      const r = t.rows.find(function (x) { return x.Key === k; });
+      if (r) updateRow_(t, r, { Value: v }); else append_('AppConfig', [{ Key: k, Value: v, Description: d }]);
+    };
+    const rImg = t.rows.find(function (x) { return x.Key === 'QRIS_URL'; });
+    const lama = rImg ? String(rImg.Value || '') : '';
+    const url = p.hapus ? '' : (up ? up.url : lama);
+    set('QRIS_PAYLOAD', q ? q.payload : '', 'Teks QRIS statis merchant (dipakai membuat QRIS dinamis bernominal)');
+    set('QRIS_URL', url, 'Gambar barcode QRIS pembayaran');
+    if (url !== lama) trashUnreferenced_(driveIdsIn_([lama]));
+    clearPub_();
+    return { url: url, payload: q ? q.payload : '', nama: q ? q.nama : '', kota: q ? q.kota : '', nmid: q ? q.nmid : '' };
   });
 }
 
@@ -2601,6 +2667,7 @@ const ROUTES = {
   configGet: ['admin', configGet_],
   adminBootstrap: ['admin', adminBootstrap_],
   signatureSave: ['admin', signatureSave_],
+  qrisSave: ['admin', qrisSave_],
   configSave: ['admin', configSave_],
   notifTokenSave: ['admin', notifTokenSave_],
   notifTest: ['admin', notifTest_]

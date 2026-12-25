@@ -824,12 +824,150 @@ async function checkVoucher() {
     box.style.color = 'var(--g-tx)'; box.textContent = 'Voucher ' + d.kode + ' dipakai: potongan ' + rp(d.potongan) + '.' + (d.total <= 0 ? ' Tidak perlu bukti transfer.' : '');
   } catch (e) { BUYV = null; $('#by-price').textContent = rp(buyBase()); pmSync(); box.style.color = 'var(--r-tx)'; box.textContent = e.message; }
 }
-/** Pilihan metode bayar: BCA (teks rekening) atau QRIS (gambar barcode, bila admin sudah mengunggah). */
-function payInfo(bank, qris, nominalId) {
-  const bankBox = '<div class="note pm-pane" data-pm="bca">' + ico('account_balance') + '<span>' + rich(bank || 'Hubungi admin untuk instruksi pembayaran.') + '</span></div>';
-  if (!qris) return '<div style="margin-bottom:16px">' + bankBox + '</div>';
-  return '<div class="field"><label class="lbl">Metode pembayaran</label><div class="pm-tabs" role="tablist"><button type="button" class="on" data-act="pm" data-m="bca" role="tab">' + ico('account_balance', 'sm') + 'Transfer BCA</button><button type="button" data-act="pm" data-m="qris" role="tab">' + ico('qr_code_2', 'sm') + 'QRIS</button></div></div>' +
-    '<div class="pm-box" style="margin-bottom:16px">' + bankBox + '<div class="pm-pane hide" data-pm="qris"><div class="qris-card"><img src="' + esc(qris) + '" alt="Barcode QRIS pembayaran"><p class="sm muted">Scan dengan m-banking atau e-wallet apa pun, bayar sesuai nominal <b id="' + (nominalId || 'pm-nom') + '"></b>, lalu unggah bukti pembayaran.</p><a class="btn btn-sec s" href="' + esc(qris) + '" target="_blank" rel="noopener" download>' + ico('download', 'sm') + 'Buka / simpan gambar</a></div></div></div>';
+/* =====================================================================
+   QRIS DINAMIS TANPA PAYMENT GATEWAY
+   Teks QRIS statis milik merchant (disimpan admin) diubah di browser:
+   tag 01 menjadi 12 (dinamis), tag 54 diisi nominal, lalu CRC (tag 63) dihitung ulang.
+   Hasilnya: saat di-scan, nominal langsung tertera. Verifikasi pembayaran tetap oleh admin.
+   ===================================================================== */
+const QRIS = {
+  crc(s) {
+    let c = 0xFFFF;
+    for (let i = 0; i < s.length; i++) {
+      c ^= s.charCodeAt(i) << 8;
+      for (let j = 0; j < 8; j++) c = c & 0x8000 ? ((c << 1) ^ 0x1021) & 0xFFFF : (c << 1) & 0xFFFF;
+    }
+    return ('000' + c.toString(16).toUpperCase()).slice(-4);
+  },
+  tlv(s) {
+    const out = []; let i = 0;
+    while (i < s.length) {
+      const t = s.substr(i, 2), n = Number(s.substr(i + 2, 2));
+      if (!/^\d{2}$/.test(t) || !/^\d{2}$/.test(s.substr(i + 2, 2)) || i + 4 + n > s.length) return null;
+      out.push([t, s.substr(i + 4, n)]); i += 4 + n;
+    }
+    return out;
+  },
+  seal(a) { const s = a.filter(x => x[0] !== '63').map(x => x[0] + ('0' + x[1].length).slice(-2) + x[1]).join('') + '6304'; return s + QRIS.crc(s); },
+  /** Periksa teks QRIS; kembalikan identitas merchant dan versi statis yang bersih (tanpa nominal). */
+  info(raw) {
+    const s = String(raw == null ? '' : raw).replace(/[\r\n]+/g, '').trim();
+    if (!/^000201/.test(s)) return { ok: false, err: 'Ini bukan kode QRIS (harus diawali 000201).' };
+    const t = QRIS.tlv(s);
+    if (!t || !t.length || t[t.length - 1][0] !== '63') return { ok: false, err: 'Struktur kode QRIS tidak lengkap.' };
+    if (QRIS.crc(s.slice(0, -4)) !== s.slice(-4).toUpperCase()) return { ok: false, err: 'Kode QRIS rusak (CRC tidak cocok). Gunakan gambar yang lebih jelas.' };
+    const g = k => (t.find(x => x[0] === k) || [])[1] || '';
+    if (g('58') !== 'ID' || g('53') !== '360') return { ok: false, err: 'Bukan QRIS rupiah Indonesia.' };
+    if (!g('59')) return { ok: false, err: 'Nama merchant tidak ditemukan di kode QRIS.' };
+    const nm = (QRIS.tlv(g('51')) || []).find(x => x[0] === '02');
+    const base = t.filter(x => ['54', '55', '56', '57'].indexOf(x[0]) < 0).map(x => x[0] === '01' ? ['01', '11'] : x);
+    return { ok: true, nama: g('59'), kota: g('60'), nmid: nm ? nm[1] : '', dinamis: g('01') === '12', payload: QRIS.seal(base) };
+  },
+  /** QRIS statis + nominal -> QRIS dinamis bernominal. */
+  make(payload, nominal) {
+    const n = Math.round(Number(nominal)), t = QRIS.tlv(String(payload || ''));
+    if (!t || !(n > 0)) return '';
+    const a = t.filter(x => ['54', '55', '56', '57', '63'].indexOf(x[0]) < 0).map(x => x[0] === '01' ? ['01', '12'] : x);
+    if (!a.some(x => x[0] === '01')) a.splice(1, 0, ['01', '12']);
+    let at = a.findIndex(x => x[0] > '54'); if (at < 0) at = a.length;
+    a.splice(at, 0, ['54', String(n)]);
+    return QRIS.seal(a);
+  }
+};
+/** Muat skrip pustaka sekali saja, hanya saat dibutuhkan. */
+const _JS = {};
+function loadJs(src) {
+  if (!_JS[src]) _JS[src] = new Promise((ok, no) => {
+    const s = document.createElement('script'); s.src = src; s.async = true;
+    s.onload = () => ok(); s.onerror = () => { delete _JS[src]; no(new Error('Pustaka QR gagal dimuat. Periksa koneksi lalu coba lagi.')); };
+    document.head.appendChild(s);
+  });
+  return _JS[src];
+}
+const LIB_QR = 'js/vendor/qrcode.min.js?v=202612251700', LIB_JSQR = 'js/vendor/jsQR.min.js?v=202612251700';
+const QIMG = {}; /* gambar QR terakhir per form: { data, nominal, nama } */
+const QSEQ = {};
+const QPEND = {}; /* nominal + teks QRIS per form yang QR-nya digambar saat dibuka */
+/** Gambar QRIS dinamis sebagai PNG: nama merchant, nominal, QR, NMID. Dipakai untuk tampilan dan tombol Simpan QR. */
+function qrisPng(str, nama, nominal, nmid) {
+  const qr = window.qrcode(0, 'M'); qr.addData(str); qr.make();
+  const N = qr.getModuleCount(), cell = Math.max(5, Math.floor(520 / (N + 8))), qs = (N + 8) * cell;
+  const W = qs + 40, top = 124, H = top + qs + (nmid ? 58 : 36);
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
+  const x = c.getContext('2d'), font = '"Plus Jakarta Sans",Arial,sans-serif';
+  x.fillStyle = '#fff'; x.fillRect(0, 0, W, H); x.textAlign = 'center'; x.textBaseline = 'alphabetic';
+  x.fillStyle = '#0F172A'; x.font = '700 28px ' + font; x.fillText(String(nama || 'QRIS').slice(0, 30), W / 2, 48, W - 32);
+  x.fillStyle = '#1D4ED8'; x.font = '800 46px ' + font; x.fillText(rp(nominal), W / 2, 106, W - 32);
+  const ox = Math.round((W - qs) / 2) + 4 * cell, oy = top + 4 * cell;
+  x.fillStyle = '#000';
+  for (let r = 0; r < N; r++) for (let k = 0; k < N; k++) if (qr.isDark(r, k)) x.fillRect(ox + k * cell, oy + r * cell, cell, cell);
+  x.fillStyle = '#475569'; x.font = '600 18px ' + font;
+  x.fillText('QRIS \u2022 nominal terisi otomatis', W / 2, top + qs + 14, W - 32);
+  if (nmid) { x.fillStyle = '#94A3B8'; x.font = '500 15px ' + font; x.fillText('NMID ' + nmid, W / 2, top + qs + 40, W - 32); }
+  return c.toDataURL('image/png');
+}
+/** Tampilkan QRIS dinamis di kotak #{p}-qimg. Nominal 0 = tidak perlu membayar. */
+async function qrisPaint(p, nominal, payload) {
+  const box = $('#' + p + '-qimg'); if (!box) return;
+  const seq = (QSEQ[p] = (QSEQ[p] || 0) + 1), n = Math.round(num(nominal));
+  const inf = QRIS.info(payload);
+  const sv = $('[data-act="qris-dl"][data-p="' + p + '"]');
+  if (!inf.ok) { box.innerHTML = '<span class="xs" style="color:var(--r-tx)">' + esc(inf.err) + '</span>'; return; }
+  if (n <= 0) { QIMG[p] = null; if (sv) sv.disabled = true; box.innerHTML = '<div class="qd-free">' + ico('check_circle') + '<b>Tidak perlu membayar</b><span class="xs">Total sudah tertutup voucher.</span></div>'; return; }
+  if (QIMG[p] && QIMG[p].nominal === n && QIMG[p].payload === inf.payload && $('img', box)) return;
+  if (!$('img', box)) box.innerHTML = '<div class="sk" style="width:100%;aspect-ratio:1/1.12;border-radius:12px"></div>';
+  try {
+    await loadJs(LIB_QR);
+    if (seq !== QSEQ[p] || !document.body.contains(box)) return; /* nominal sudah berubah lagi */
+    const data = qrisPng(QRIS.make(inf.payload, n), inf.nama, n, inf.nmid);
+    QIMG[p] = { data: data, nominal: n, payload: inf.payload, nama: inf.nama };
+    box.innerHTML = '<img src="' + data + '" alt="QRIS ' + esc(inf.nama) + ' sebesar ' + esc(rp(n)) + '">';
+    if (sv) sv.disabled = false;
+  } catch (e) { box.innerHTML = '<span class="xs" style="color:var(--r-tx)">' + esc(e.message) + '</span>'; }
+}
+/** Unduh gambar QR (di HP: simpan ke galeri lalu scan dari aplikasi pembayaran). */
+function qrisDownload(p) {
+  const q = QIMG[p]; if (!q) { toast('QR belum siap.', 'error'); return; }
+  const a = document.createElement('a'); a.href = q.data;
+  a.download = 'QRIS-' + String(q.nama || 'bayar').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '') + '-' + q.nominal + '.png';
+  document.body.appendChild(a); a.click(); a.remove();
+  toast('Gambar QR disimpan. Buka aplikasi pembayaran, pilih Scan, lalu ambil dari galeri.', 'success');
+}
+/** Kartu QRIS untuk pembeli: dinamis bila teks QRIS tersedia, selain itu gambar statis lama. */
+function qrisCard(p, payload, staticUrl, nominal) {
+  if (payload) return '<div class="qris-card qd"><div class="qd-img" id="' + p + '-qimg"></div>' +
+    '<ol class="qd-steps"><li>Scan QR dengan m-banking atau e-wallet. Nominal <b id="' + p + '-qnom">' + rp(nominal) + '</b> sudah terisi, tinggal konfirmasi.</li><li>Membuka dari HP? Tekan <b>Simpan QR</b>, lalu di aplikasi pembayaran pilih Scan dan ambil gambar dari galeri.</li><li>Setelah berhasil, isi ID transaksi dan unggah bukti di bawah.</li></ol>' +
+    '<button type="button" class="btn btn-sec s" data-act="qris-dl" data-p="' + p + '" disabled>' + ico('download', 'sm') + 'Simpan QR</button>' +
+    '<p class="xs qd-note">QR ikut berubah bila nominal berubah. Bila aplikasi Anda tetap meminta nominal, ketik persis sesuai angka di atas.</p></div>';
+  return '<div class="qris-card"><img src="' + esc(staticUrl) + '" alt="Barcode QRIS pembayaran"><p class="sm muted">Scan dengan m-banking atau e-wallet apa pun, bayar sesuai nominal <b id="' + p + '-qnom">' + rp(nominal) + '</b>, lalu unggah bukti pembayaran.</p><a class="btn btn-sec s" href="' + esc(staticUrl) + '" target="_blank" rel="noopener" download>' + ico('download', 'sm') + 'Buka / simpan gambar</a></div>';
+}
+/** Baca isi QR dari berkas gambar (admin mengunggah QRIS). Dicoba di beberapa ukuran agar foto besar tetap terbaca. */
+async function qrisDecodeFile(file) {
+  await loadJs(LIB_JSQR);
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error('Gambar tidak dapat dibaca.')); i.src = url; });
+    const big = Math.max(img.naturalWidth, img.naturalHeight) || 1;
+    for (const mx of [1000, 1600, 700, big]) {
+      const s = Math.min(1, mx / big), c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(img.naturalWidth * s)); c.height = Math.max(1, Math.round(img.naturalHeight * s));
+      const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(img, 0, 0, c.width, c.height);
+      const r = window.jsQR(x.getImageData(0, 0, c.width, c.height).data, c.width, c.height, { inversionAttempts: 'attemptBoth' });
+      if (r && r.data) return r.data;
+    }
+    throw new Error('Kode QR pada gambar tidak terbaca. Gunakan gambar QRIS asli yang tajam dan tidak terpotong, atau tempel teks QRIS secara manual.');
+  } finally { URL.revokeObjectURL(url); }
+}
+
+/** Pilihan metode bayar: BCA (teks rekening) atau QRIS. Bila QRIS dinamis aktif, QRIS tampil pertama dan terpilih. */
+function payInfo(bank, qris, p, payload, nominal) {
+  const dyn = !!(payload && QRIS.info(payload).ok);
+  const bankBox = '<div class="note pm-pane' + (dyn ? ' hide' : '') + '" data-pm="bca">' + ico('account_balance') + '<span>' + rich(bank || 'Hubungi admin untuk instruksi pembayaran.') + '</span></div>';
+  if (!qris && !dyn) return '<div style="margin-bottom:16px">' + bankBox + '</div>';
+  const bBca = '<button type="button" class="' + (dyn ? '' : 'on') + '" data-act="pm" data-m="bca" role="tab">' + ico('account_balance', 'sm') + 'Transfer BCA</button>';
+  const bQr = '<button type="button" class="' + (dyn ? 'on' : '') + '" data-act="pm" data-m="qris" role="tab">' + ico('qr_code_2', 'sm') + 'QRIS' + (dyn ? '<span class="pm-tag">nominal otomatis</span>' : '') + '</button>';
+  return '<div class="field"><label class="lbl">Metode pembayaran</label><div class="pm-tabs" role="tablist">' + (dyn ? bQr + bBca : bBca + bQr) + '</div></div>' +
+    '<div class="pm-box" style="margin-bottom:16px">' + bankBox + '<div class="pm-pane' + (dyn ? '' : ' hide') + '" data-pm="qris">' + qrisCard(p, dyn ? payload : '', qris, nominal) + '</div></div>';
 }
 /** Metode yang dipilih pengirim: 'qris' atau 'bca'. Menentukan isian "atas nama" atau "ID transaksi". */
 function trfMetode(p) { const sel = $('#' + p + '-tm'); if (sel) return sel.value; const on = $('.pm-tabs button.on'); return on && on.dataset.m === 'qris' ? 'qris' : 'bca'; }
@@ -846,7 +984,12 @@ function pmPick(m) {
   $$('.pm-pane').forEach(p => p.classList.toggle('hide', p.dataset.pm !== m));
   pmSync(); trfSync();
 }
-function pmSync() { const nm = $('#pm-nom'); if (nm && BUYX) nm.textContent = rp(BUYV ? BUYV.total : buyBase()); }
+function pmSync() {
+  if (!BUYX) return;
+  const n = BUYV ? BUYV.total : buyBase(), nm = $('#by-qnom');
+  if (nm) nm.textContent = rp(n);
+  if ($('#by-qimg')) qrisPaint('by', n, cfgv('QRIS_PAYLOAD'));
+}
 function buyModal(id, up, res) {
   let ex = (S.pub && S.pub.exams || []).find(e => e.id === id) || (S.pub && S.pub.paket || []).find(e => e.id === id);
   if (up && res) ex = Object.assign({}, ex || {}, { id: res.idUjian, judul: res.judul, hargaPembahasan: res.hargaPembahasan, tampilPembahasan: 'beli' });
@@ -858,11 +1001,12 @@ function buyModal(id, up, res) {
     title: pk ? 'Beli paket bundling' : (up ? 'Beli pembahasan soal' : 'Beli akses ujian'), body: '<div class="glass pad" style="padding:14px 16px;margin-bottom:16px"><div class="row between gap"><div><b>' + esc(ex.judul) + '</b><div class="xs muted">' + (pk ? ex.exams.length + ' ujian dalam paket &bull; satu kode akses untuk semuanya' : (up ? 'Kunci jawaban dan pembahasan semua soal' : num(ex.durasi) + ' menit &bull; ' + num(ex.jumlahSoal) + ' soal')) + '</div></div><div style="text-align:right"><b class="tnum" id="by-price" style="font-size:20px;color:var(--pri)">' + rp(up ? ex.hargaPembahasan : ex.harga) + '</b></div></div></div>' +
       (addon ? '<label class="glass pad row gap-s" style="padding:12px 16px;margin-bottom:16px;cursor:pointer;align-items:flex-start"><input type="checkbox" id="by-pb" class="chk" style="margin-top:3px"><span><b>Tambah pembahasan soal</b> <span class="chip chip-blue">+ ' + rp(ex.hargaPembahasan) + '</span><span class="xs muted" style="display:block;margin-top:2px">Kunci jawaban dan penjelasan tiap soal setelah ujian selesai. Tanpa centang, Anda hanya membayar akses ujian (' + rp(ex.harga) + ').</span></span></label>' : '') +
       '<div class="field"><label class="lbl" for="by-v">Kode voucher (opsional)</label><div class="row gap-s"><input class="inp grow" id="by-v" maxlength="7" placeholder="KD-XXXX" autocomplete="off" style="text-transform:uppercase"><button type="button" class="btn btn-sec" data-act="vc-check">Pakai</button></div><div id="by-vr" class="xs" style="margin-top:6px"></div></div>' +
-      payInfo(cfgv('BANK_INFO'), cfgv('QRIS_URL'), 'pm-nom') +
+      payInfo(cfgv('BANK_INFO'), cfgv('QRIS_URL'), 'by', cfgv('QRIS_PAYLOAD'), up ? ex.hargaPembahasan : ex.harga) +
       '<input type="hidden" id="by-id" value="' + esc(ex.id) + '">' +
       '<div class="fg2"><div class="field"><label class="lbl" for="by-n">Nama lengkap</label><input class="inp" id="by-n" maxlength="80" value="' + esc(up ? up.nama || '' : '') + '" autocomplete="off"></div><div class="field"><label class="lbl" for="by-w">No. WhatsApp</label><input class="inp" id="by-w" inputmode="tel" maxlength="20" placeholder="08xxxxxxxxxx" value="' + esc(up ? up.wa || '' : '') + '" autocomplete="off"></div></div>' +
       '<div class="field"><label class="lbl" for="by-tn">Transfer atas nama (pengirim)</label><input class="inp" id="by-tn" maxlength="80" placeholder="Nama pemilik rekening pengirim" autocomplete="off"></div><div class="fg2"><div class="field"><label class="lbl" for="by-td">Tanggal transfer</label><input class="inp" id="by-td" type="date" value="' + todayLocal() + '"></div><div class="field"><label class="lbl" for="by-tj">Jam transfer</label><input class="inp" id="by-tj" type="time"></div></div><div class="field"><label class="lbl">Bukti transfer</label>' + proofBox('by', 'Klik untuk memilih gambar bukti transfer (PNG/JPG)') + '</div>',
-    foot: '<button class="btn btn-ghost" data-act="modal-close">Batal</button><button class="btn btn-pri" data-act="buy-send">' + ico('send', 'sm') + 'Kirim pembayaran</button>'
+    foot: '<button class="btn btn-ghost" data-act="modal-close">Batal</button><button class="btn btn-pri" data-act="buy-send">' + ico('send', 'sm') + 'Kirim pembayaran</button>',
+    onOpen: () => { pmSync(); trfSync(); }
   });
 }
 async function sendPayment(btn) {
@@ -1009,12 +1153,15 @@ async function invoicePrint(id) {
 function proofModal(id) {
   const d = cache.sdash && cache.sdash.data, r = d && d.bills.rows.find(x => x.id === id); if (!r) return;
   PAYIMG = null;
+  const dyn = !!(d.qrisPayload && QRIS.info(d.qrisPayload).ok), adaQ = dyn || !!d.qris;
+  QPEND.bp = dyn ? { n: num(r.nominal), payload: d.qrisPayload } : null;
   openModal({
-    title: 'Upload bukti pembayaran', body: '<input type="hidden" id="bp-id" value="' + esc(id) + '"><div class="glass pad" style="padding:14px 16px;margin-bottom:14px"><div class="row between gap"><div><b>Tagihan ' + esc(monthLabel(r.bulan)) + '</b><div class="xs muted">' + (d.bankInfo ? rich(d.bankInfo) : 'Transfer sesuai instruksi admin.') + '</div></div><b class="tnum" style="font-size:20px;color:var(--pri)">' + rp(r.nominal) + '</b></div></div>' + (d.qris ? '<details class="qris-det"><summary>' + ico('qr_code_2', 'sm') + ' Bayar dengan QRIS</summary><div class="qris-card"><img src="' + esc(d.qris) + '" alt="Barcode QRIS pembayaran"><p class="sm muted">Scan dengan m-banking atau e-wallet, bayar <b>' + rp(r.nominal) + '</b>, lalu unggah bukti di bawah.</p></div></details>' : '') +
+    title: 'Upload bukti pembayaran', noFocus: dyn, body: '<input type="hidden" id="bp-id" value="' + esc(id) + '"><div class="glass pad" style="padding:14px 16px;margin-bottom:14px"><div class="row between gap"><div><b>Tagihan ' + esc(monthLabel(r.bulan)) + '</b><div class="xs muted">' + (d.bankInfo ? rich(d.bankInfo) : 'Transfer sesuai instruksi admin.') + '</div></div><b class="tnum" style="font-size:20px;color:var(--pri)">' + rp(r.nominal) + '</b></div></div>' + (adaQ ? '<details class="qris-det"' + (dyn ? ' open' : '') + '><summary data-act="qris-open" data-p="bp">' + ico('qr_code_2', 'sm') + (dyn ? ' Bayar dengan QRIS (nominal ' + rp(r.nominal) + ' terisi otomatis)' : ' Bayar dengan QRIS') + '</summary>' + qrisCard('bp', dyn ? d.qrisPayload : '', d.qris, r.nominal) + '</details>' : '') +
       (r.status === 'menunggu' ? '<p class="sm muted" style="margin-bottom:10px">Bukti sebelumnya masih menunggu verifikasi. Mengunggah bukti baru akan menggantikannya.</p>' : '') +
-      (d.qris ? '<div class="field"><label class="lbl" for="bp-tm">Metode pembayaran yang Anda gunakan</label><select class="inp" id="bp-tm"><option value="bca">Transfer BCA</option><option value="qris">Scan QRIS</option></select></div>' : '') +
+      (adaQ ? '<div class="field"><label class="lbl" for="bp-tm">Metode pembayaran yang Anda gunakan</label><select class="inp" id="bp-tm"><option value="bca">Transfer BCA</option><option value="qris"' + (dyn ? ' selected' : '') + '>Scan QRIS</option></select></div>' : '') +
       '<div class="field"><label class="lbl" for="bp-tn">Transfer atas nama (pengirim)</label><input class="inp" id="bp-tn" maxlength="80" placeholder="Nama pemilik rekening pengirim" autocomplete="off"></div><div class="fg2"><div class="field"><label class="lbl" for="bp-td">Tanggal transfer</label><input class="inp" id="bp-td" type="date" value="' + todayLocal() + '"></div><div class="field"><label class="lbl" for="bp-tj">Jam transfer</label><input class="inp" id="bp-tj" type="time"></div></div>' + '<div class="field"><label class="lbl">Bukti transfer</label>' + proofBox('bp', 'Klik untuk memilih gambar bukti transfer (PNG/JPG)') + '</div>',
-    foot: '<button class="btn btn-ghost" data-act="modal-close">Batal</button><button class="btn btn-pri" data-act="bp-send">' + ico('send', 'sm') + 'Kirim bukti</button>'
+    foot: '<button class="btn btn-ghost" data-act="modal-close">Batal</button><button class="btn btn-pri" data-act="bp-send">' + ico('send', 'sm') + 'Kirim bukti</button>',
+    onOpen: () => { if (QPEND.bp) qrisPaint('bp', QPEND.bp.n, QPEND.bp.payload); trfSync(); }
   });
 }
 async function sendProof() {
@@ -1935,7 +2082,7 @@ function aAcc() {
     '<div class="glass pad" style="grid-column:1/-1"><h3 class="row gap-s" style="font-size:17px;margin-bottom:4px">' + ico('location_on') + 'Kota tanda tangan</h3><p class="sm muted" style="margin-bottom:12px">Tampil di atas tulisan "Mengetahui," pada hasil ujian yang dicetak, diikuti tanggal hari cetak (contoh: Tangerang, 27 November 2026).</p><div class="row gap-s wrapf"><input class="inp" id="ac-kota" maxlength="60" placeholder="Contoh: Tangerang" style="max-width:320px;flex:1 1 220px" value="' + esc(cfgAdm('KOTA')) + '"><button class="btn btn-pri" data-act="kota-save">' + ico('save', 'sm') + 'Simpan kota</button></div></div>' +
     '<div class="glass pad" style="grid-column:1/-1"><h3 class="row gap-s" style="font-size:17px;margin-bottom:4px">' + ico('draw') + 'Tanda tangan &amp; stempel invoice tagihan</h3><p class="sm muted" style="margin-bottom:14px">Dipakai di invoice tagihan yang sudah lunas. Jika belum ada, kolom tanda tangan di invoice dibiarkan kosong untuk ditandatangani manual. Gunakan PNG berlatar transparan agar hasil cetak rapi.</p><div class="grid g2" style="gap:16px">' + sigBox('ttd', 'Tanda tangan admin', 'PNG/JPG, rasio melebar, latar putih atau transparan.') + sigBox('stempel', 'Gambar stempel', 'PNG berlatar transparan, bentuk bulat atau persegi.') + '</div></div>' +
     '<div class="glass pad" style="grid-column:1/-1"><h3 class="row gap-s" style="font-size:17px;margin-bottom:4px">' + ico('draw') + 'Tanda tangan &amp; stempel hasil ujian (Cetak / PDF)</h3><p class="sm muted" style="margin-bottom:14px">Dipakai di lembar hasil ujian yang dicetak peserta atau admin, terpisah dari invoice. Jika belum ada, kolom tanda tangan dibiarkan kosong untuk ditandatangani manual.</p><div class="grid g2" style="gap:16px">' + sigBox('ttdh', 'Tanda tangan admin (hasil ujian)', 'PNG/JPG, rasio melebar, latar putih atau transparan.') + sigBox('stph', 'Gambar stempel (hasil ujian)', 'PNG berlatar transparan, bentuk bulat atau persegi.') + '</div></div>' +
-    '<div class="glass pad" style="grid-column:1/-1"><h3 class="row gap-s" style="font-size:17px;margin-bottom:4px">' + ico('qr_code_2') + 'Barcode QRIS pembayaran</h3><p class="sm muted" style="margin-bottom:14px">Dipakai di form pembelian akses ujian dan unggah bukti tagihan. Pembeli bisa memilih Transfer BCA atau QRIS. Jika belum diunggah, hanya opsi BCA yang tampil. Unggah gambar QRIS yang jelas dan tidak terpotong.</p><div class="grid g2" style="gap:16px">' + sigBox('qris', 'Gambar QRIS', 'PNG/JPG, barcode terlihat utuh dengan margin putih.') + '</div></div></div>');
+    '<div class="glass pad" style="grid-column:1/-1"><h3 class="row gap-s" style="font-size:17px;margin-bottom:4px">' + ico('qr_code_2') + 'QRIS pembayaran</h3><p class="sm muted" style="margin-bottom:12px">Pengaturan QRIS sekarang ada di menu <b>Pembayaran &amp; Kode &rsaquo; Metode Pembayaran</b>, satu tempat dengan rekening transfer dan alat uji QR. Di sana QRIS diubah menjadi QRIS dinamis: nominal langsung terisi saat pembeli scan.</p><button class="btn btn-sec s" data-act="pm-settings">' + ico('arrow_forward', 'sm') + 'Buka Metode Pembayaran</button></div></div>');
 }
 async function saveProfile() {
   const ok = need('ac-n', 2) & need('ac-u', 3);
@@ -2021,16 +2168,20 @@ async function voucherCreate() {
 function aPay() {
   adminFrame('a-pay', 'Pembayaran & Kode');
   if (!cache.plist) adminBody(skel(1, 60) + skel(4, 64));
-  const draw = () => { if (S.route === 'a-pay') { adminBody(payShell()); paintPay(); } };
+  const draw = () => { if (S.route === 'a-pay' && !(PY.tab === 'metode' && $('#pm-set'))) { adminBody(payShell()); paintPay(); } };
   Promise.all([swr('plist', 'paymentsList', {}, draw), swr('clist', 'codesList', {}, draw)]).then(() => { const n = cache.plist.data.filter(p => p.status === 'menunggu').length; setPending(n); }).catch(loadErr('retry-pay'));
 }
 function payShell() {
   const pend = cache.plist ? cache.plist.data.filter(p => p.status === 'menunggu').length : 0;
   return pageHead('Pembayaran &amp; Kode Redeem', 'Verifikasi bukti transfer peserta umum dan kelola kode akses ujian.', '<button class="btn btn-pri" data-act="code-gen">' + ico('vpn_key', 'sm') + 'Buat Kode</button>') +
-    '<div class="tabs" style="margin-bottom:20px"><button class="' + (PY.tab === 'pay' ? 'on' : '') + '" data-act="py-tab" data-t="pay">' + ico('payments', 'sm') + 'Verifikasi Pembayaran' + (pend ? '<span class="cnt">' + pend + '</span>' : '') + '</button><button class="' + (PY.tab === 'code' ? 'on' : '') + '" data-act="py-tab" data-t="code">' + ico('confirmation_number', 'sm') + 'Kode Redeem</button></div><div id="py-body"></div>';
+    '<div class="tabs" style="margin-bottom:20px"><button class="' + (PY.tab === 'pay' ? 'on' : '') + '" data-act="py-tab" data-t="pay">' + ico('payments', 'sm') + 'Verifikasi Pembayaran' + (pend ? '<span class="cnt">' + pend + '</span>' : '') + '</button><button class="' + (PY.tab === 'code' ? 'on' : '') + '" data-act="py-tab" data-t="code">' + ico('confirmation_number', 'sm') + 'Kode Redeem</button><button class="' + (PY.tab === 'metode' ? 'on' : '') + '" data-act="py-tab" data-t="metode">' + ico('qr_code_2', 'sm') + 'Metode Pembayaran' + (qrisSiap() ? '' : '<span class="cnt" title="QRIS dinamis belum aktif">!</span>') + '</button></div><div id="py-body"></div>';
 }
 function paintPay() {
   const b = $('#py-body'); if (!b) return;
+  if (PY.tab === 'metode') {
+    if (!cache.cfg) swr('cfg', 'configGet', {}, () => { if (S.route === 'a-pay' && PY.tab === 'metode') paintPay(); }).catch(loadErr('retry-pay'));
+    b.innerHTML = metodeHtml(); return;
+  }
   if (PY.tab === 'code') {
     const all = (cache.clist && cache.clist.data) || [];
     const list = all.filter(c => PY.cf === 'all' || c.status === PY.cf);
@@ -2729,6 +2880,12 @@ const ACT = {
   /* umum */
   'modal-close': () => closeModal(),
   'pm': el => pmPick(el.dataset.m),
+  'qris-dl': el => qrisDownload(el.dataset.p),
+  'qris-open': el => {
+    const p = el.dataset.p, q = QPEND[p], sel = $('#' + p + '-tm');
+    if (!el.parentElement.open && sel && q) { sel.value = 'qris'; trfSync(); }
+    if (q) setTimeout(() => qrisPaint(p, q.n, q.payload), 0);
+  },
   'modal-back': (el, ev) => { if (ev.target === el) closeModal(); },
   'cf-yes': () => { const f = CF; CF = null; closeModal(); if (f) f(true); },
   'cf-no': () => closeModal(),
@@ -2926,6 +3083,12 @@ const ACT = {
   'tbl-insert': () => insertTable(),
   /* admin: pembayaran & kode */
   'py-tab': el => { PY.tab = el.dataset.t; adminBody(payShell()); paintPay(); },
+  'pm-settings': () => { PY.tab = 'metode'; go('a-pay'); },
+  'qr-pick': el => qrPick(el),
+  'qr-paste': el => run(el, qrPaste),
+  'qr-del': el => run(el, qrDel),
+  'qr-test': () => qrTest(),
+  'pm-bank-save': el => run(el, pmBankSave),
   'py-f': el => { PY.f = el.dataset.f; paintPay(); },
   'pay-approve': el => run(el, async () => { if (await confirmBox('Setujui pembayaran ini dan buat kode redeem?', 'Setujui', false, 'Verifikasi pembayaran')) await approvePay(el.dataset.id, el); }),
   'pay-reject': el => rejectModal(el.dataset.id),
@@ -3072,6 +3235,85 @@ const ACT = {
   'wc-save': el => run(el, () => wcSaveInline(false))
 };
 
+/* ---------- METODE PEMBAYARAN: QRIS dinamis + rekening transfer ---------- */
+function qrisSiap() { const c = (cache.cfg && cache.cfg.data) || (S.pub && S.pub.cfg) || {}; return !!(c.QRIS_PAYLOAD && QRIS.info(c.QRIS_PAYLOAD).ok); }
+function metodeHtml() {
+  const c = cache.cfg && cache.cfg.data;
+  if (!c) return skel(2, 140);
+  const pl = c.QRIS_PAYLOAD || '', url = c.QRIS_URL || '', inf = pl ? QRIS.info(pl) : null, on = !!(inf && inf.ok);
+  const h3 = (icon, t, extra) => '<h3 class="row gap-s wrapf" style="font-size:17px;margin-bottom:4px">' + ico(icon) + t + (extra || '') + '</h3>';
+  const st = on ? chip('Dinamis aktif', 'green') : (url ? chip('Masih statis', 'amber') : chip('Belum diatur', 'gray'));
+  let qr = h3('qr_code_2', 'QRIS pembayaran', st);
+  if (on) {
+    qr += '<p class="sm muted" style="margin-bottom:14px">Setiap pembeli mendapat QR yang nominalnya sudah terisi sesuai total: akses ujian, tambahan pembahasan, paket bundling, potongan voucher, dan tagihan les siswa.</p>' +
+      '<div class="sig-card"><div class="sig-pv">' + (url ? '<img src="' + esc(url) + '" alt="QRIS">' : ico('qr_code_2', 'lg')) + '</div><div class="grow"><b>' + esc(inf.nama) + '</b><div class="xs muted">' + esc(inf.kota || '-') + (inf.nmid ? ' &bull; NMID ' + esc(inf.nmid) : '') + '</div>' +
+      '<div class="row gap-s wrapf" style="margin-top:10px"><button class="btn btn-sec s" data-act="qr-pick">' + ico('upload', 'sm') + 'Ganti QRIS</button><button class="btn btn-ghost s" style="color:var(--r-tx)" data-act="qr-del">' + ico('delete', 'sm') + 'Hapus</button></div></div></div>';
+  } else {
+    qr += (url ? '<div class="note" style="margin:10px 0 14px;background:var(--a-bg);color:var(--a-tx)">' + ico('warning') + '<span>QRIS lama tersimpan sebagai gambar saja, jadi pembeli masih mengetik nominal sendiri. Unggah ulang <b>gambar QRIS asli</b> agar nominal terisi otomatis.</span></div>'
+      : '<p class="sm muted" style="margin-bottom:14px">Unggah gambar QRIS statis dari aplikasi merchant Anda (GoBiz, DANA Bisnis, ShopeePay, m-banking, dan lainnya). Sistem membaca isi QR-nya, lalu membuatkan QR bernominal untuk setiap pembeli.</p>') +
+      '<div class="row gap-s wrapf"><button class="btn btn-pri" data-act="qr-pick">' + ico('upload', 'sm') + 'Unggah gambar QRIS</button>' + (url ? '<button class="btn btn-ghost s" style="color:var(--r-tx)" data-act="qr-del">' + ico('delete', 'sm') + 'Hapus QRIS lama</button>' : '') + '</div>';
+  }
+  qr += '<details class="qr-alt"><summary class="sm">Gambar tidak terbaca? Tempel teks QRIS</summary><p class="xs muted" style="margin:8px 0">Scan QRIS Anda memakai aplikasi pembaca QR biasa (bukan aplikasi pembayaran), salin teks yang diawali <code>000201</code>, lalu tempel di sini. Gambar QRIS yang sudah tersimpan tidak berubah.</p><textarea class="inp" id="qr-txt" rows="3" spellcheck="false" placeholder="00020101021126..."></textarea><button class="btn btn-sec s" style="margin-top:8px" data-act="qr-paste">' + ico('check', 'sm') + 'Periksa &amp; simpan teks</button></details>';
+  const uji = h3('qr_code_scanner', 'Uji sebelum dipakai') + '<p class="sm muted" style="margin-bottom:12px">Buat QR bernominal kecil, scan dengan HP, pastikan nominalnya muncul sendiri, lalu batalkan di aplikasi (tidak perlu membayar). Coba di dua atau tiga aplikasi berbeda.</p>' +
+    (on ? '<div class="row gap-s wrapf" style="margin-bottom:12px"><input class="inp" id="qt-n" type="number" min="1" step="1" value="1000" style="max-width:170px" data-enter="qr-test" aria-label="Nominal uji"><button class="btn btn-sec" data-act="qr-test">' + ico('qr_code_2', 'sm') + 'Buat QR uji</button></div>' +
+      '<div class="qris-card qd" style="max-width:340px"><div class="qd-img" id="qt-qimg"><span class="xs" style="color:#64748B">QR uji tampil di sini.</span></div><button type="button" class="btn btn-sec s" data-act="qris-dl" data-p="qt" disabled>' + ico('download', 'sm') + 'Simpan QR</button></div>'
+      : '<div class="note">' + ico('info') + '<span>Aktifkan QRIS dinamis dulu di kartu sebelah.</span></div>');
+  const bank = h3('account_balance', 'Transfer bank') + '<p class="sm muted" style="margin-bottom:10px">Petunjuk yang tampil di tab Transfer BCA (form beli dan tagihan). Tulis <code>**teks**</code> untuk huruf tebal. Sama dengan isian di Pengaturan Beranda.</p>' +
+    '<textarea class="inp" id="pm-bank" rows="3" maxlength="500">' + esc(c.BANK_INFO || '') + '</textarea><button class="btn btn-pri" style="margin-top:10px" data-act="pm-bank-save">' + ico('save', 'sm') + 'Simpan rekening</button>';
+  const cara = h3('fact_check', 'Cara verifikasi pembayaran QRIS') + '<ol class="sm pm-steps"><li>Buka tab <b>Verifikasi Pembayaran</b>. Lihat nominal, ID transaksi, tanggal, dan jam yang diisi pembeli.</li><li>Cocokkan dengan riwayat transaksi di aplikasi merchant QRIS Anda. Nominal harus sama persis.</li><li>Bila cocok, klik <b>Setujui</b>. Kode akses dibuat dan dikirim otomatis.</li></ol>' +
+    '<p class="xs muted">Tanpa payment gateway tidak ada konfirmasi otomatis dari bank. QR dinamis memastikan pembeli membayar nominal yang benar, sedangkan keputusan menyetujui tetap di tangan admin.</p>';
+  const col = (x, y) => '<div style="display:grid;gap:20px;min-width:0"><div class="glass pad">' + x + '</div><div class="glass pad">' + y + '</div></div>';
+  return '<div id="pm-set" class="grid g2" style="align-items:start;gap:20px">' + col(qr, bank) + col(uji, cara) + '</div>';
+}
+async function pmCfgRefresh() {
+  cache.cfg = { data: await api('configGet', {}), t: Date.now() };
+  const c = cache.cfg.data;
+  if (S.pub && S.pub.cfg) { ['QRIS_PAYLOAD', 'QRIS_URL', 'BANK_INFO'].forEach(k => { S.pub.cfg[k] = c[k] || ''; }); ls.setJ('pf_pub', S.pub); }
+  bust('pub'); bust('sdash');
+  if (S.route === 'a-pay' && PY.tab === 'metode') { adminBody(payShell()); paintPay(); }
+}
+function qrConfirm(inf, extra) {
+  return confirmBox('QRIS terbaca atas nama <b>' + esc(inf.nama) + '</b>' + (inf.kota ? ', ' + esc(inf.kota) : '') + (inf.nmid ? '<br><span class="xs muted">NMID ' + esc(inf.nmid) + '</span>' : '') +
+    (inf.dinamis ? '<br><br><span class="xs muted">QR ini sudah bernominal. Sistem menyimpan versi tanpa nominal agar bisa dipakai untuk semua harga.</span>' : '') +
+    '<br><br>Pastikan nama merchant ini milik Anda, karena uang pembeli masuk ke merchant tersebut.' + (extra || ''), 'Ya, gunakan QRIS ini', false, 'Konfirmasi QRIS');
+}
+function qrPick(btn) {
+  const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/png,image/jpeg,image/webp';
+  inp.onchange = () => {
+    const f = inp.files && inp.files[0]; if (!f) return;
+    run(btn, async () => {
+      const inf = QRIS.info(await qrisDecodeFile(f));
+      if (!inf.ok) throw new Error(inf.err);
+      const img = await readImage(f, 1100);
+      if (!(await qrConfirm(inf))) return;
+      await api('qrisSave', { payload: inf.payload, data: img.data, name: img.name, mime: img.mime });
+      await pmCfgRefresh(); toast('QRIS dinamis aktif. Buat QR uji untuk memastikan.', 'success');
+    });
+  };
+  inp.click();
+}
+async function qrPaste() {
+  const inf = QRIS.info(val('qr-txt'));
+  if (!inf.ok) { mark('qr-txt', true); throw new Error(inf.err); }
+  if (!(await qrConfirm(inf))) return;
+  await api('qrisSave', { payload: inf.payload });
+  await pmCfgRefresh(); toast('Teks QRIS tersimpan. QRIS dinamis aktif.', 'success');
+}
+async function qrDel() {
+  if (!(await confirmBox('Hapus QRIS? Pembeli hanya akan melihat opsi Transfer BCA sampai QRIS diunggah lagi.', 'Hapus QRIS', true))) return;
+  await api('qrisSave', { hapus: true });
+  await pmCfgRefresh(); toast('QRIS dihapus.', 'success');
+}
+function qrTest() {
+  const n = Math.round(num(val('qt-n')));
+  if (!mark('qt-n', n < 1)) { toast('Isi nominal minimal Rp 1.', 'error'); return; }
+  qrisPaint('qt', n, cache.cfg && cache.cfg.data && cache.cfg.data.QRIS_PAYLOAD);
+}
+async function pmBankSave() {
+  await api('configSave', { values: { BANK_INFO: val('pm-bank') } });
+  await pmCfgRefresh(); toast('Petunjuk transfer bank tersimpan.', 'success');
+}
+
 async function refreshCodes() {
   bust('clist'); bust('adash');
   const c = await api('codesList', {}, { silent: true }); cache.clist = { data: c };
@@ -3198,6 +3440,7 @@ function resync(force) {
   const now = Date.now(); if (!force && now - lastSync < 3000) return; lastSync = now;
   if (['exam', 'login', 'a-acc', 'a-bq', 'a-home'].indexOf(S.route) > -1 || $('#modal').classList.contains('open')) return; /* halaman editor tidak pernah digambar ulang otomatis */
   if (QE.dirty && S.route === 'a-q') return;
+  if (S.route === 'a-pay' && PY.tab === 'metode') return;
   const ae = document.activeElement;
   if (ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName) && !ae.closest('#modal')) return;
   if (S.user && S.user.role === 'admin') swr('adash', 'adminDash', {}, d => setPending(d.pembayaran.count, d.tagihanVerif && d.tagihanVerif.count)).catch(() => {});
