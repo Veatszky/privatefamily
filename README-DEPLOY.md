@@ -136,3 +136,13 @@ Berkas baru di `public`: `js/vendor/fflate.min.js` dan `template/Template-Bank-S
 - Semua baris diperiksa dan ditampilkan dulu. Baris yang salah diberi keterangan, baris yang benar tetap bisa diimpor. Soal yang sudah ada di Bank Soal dilewati.
 - Gambar boleh ditempel langsung di sel Soal, Gambar, Opsi, Pembahasan, atau Isi wacana (PNG/JPG, diletakkan di atas sel).
 - Maksimal 300 soal per berkas. Soal hasil impor bisa dicari di Bank Soal dengan kata "Impor Excel".
+
+## Pembaruan 2.11.0: harga pembahasan, Bank Soal per kategori, dan tampilan HP
+
+Urutan pasang: `backupDatabase`, ganti `Kode.gs`, Deploy > Manage deployments > **New version**, lalu push seluruh folder `public` (versi berkas 202612262200). `Notifikasi.gs` tidak berubah, tidak ada izin baru, dan tidak ada kolom baru di spreadsheet.
+
+- **Ujian & Soal**: kolom "Akses & harga" menampilkan harga soal, harga pembahasan, dan totalnya. Bila pembahasan tidak dijual terpisah, tertulis Termasuk, Gratis, atau Tidak ada.
+- **Bank Soal**: pilih jenjang di atas dan kategori di kiri (di HP lewat tombol Kategori). Klik soal untuk melihat isi lengkapnya. Soal yang dicentang bisa dimasukkan ke ujian, dipindahkan kategori/jenjangnya, atau dihapus sekaligus. Kategori bisa diganti nama atau digabung.
+- Tombol "Hapus semua" di Bank Soal diganti: klik "Pilih semua N soal", lalu Hapus.
+- **Editor Bank Soal**: navigasi nomor soal bisa disaring per kategori.
+- **HP**: editor soal, filter Bank Soal, bilah atas dan tombol navigasi ujian, tabel Benar/Salah, tabel lebar, dan rumus panjang tidak lagi terpotong.

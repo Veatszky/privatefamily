@@ -14,7 +14,7 @@
 const TZ = 'Asia/Jakarta';
 const SESSION_TTL = 21600; // 6 jam (cache progres ujian)
 const TOKEN_TTL_MS = 12 * 3600 * 1000; // masa berlaku token login
-const APP_VERSION = '2.10.0';
+const APP_VERSION = '2.11.0';
 const PUB_CACHE_KEY = 'pf_pub_v1';
 const JENJANG = ['SD', 'SMP', 'SMA', 'SMK'];
 const JENJANG_BANK = ['SD', 'SMP', 'SMA', 'SMK', '4 SD', '5 SD', '6 SD', '7 SMP', '8 SMP', '9 SMP', '10 SMA', '11 SMA', '12 SMA', '10 SMK', '11 SMK', '12 SMK'];
@@ -2120,6 +2120,28 @@ function bankImport_(p) {
   });
 }
 
+/** Pindahkan banyak soal ke kategori/jenjang lain (ids), atau ganti nama satu kategori (dari -> kategori). Isi soal dan paket ujian tidak berubah. */
+function bankAtur_(p) {
+  const f = {};
+  if (p.kategori !== undefined) f.kategori = str_(p.kategori, 60);
+  if (p.jenjang !== undefined) {
+    if (p.jenjang && JENJANG_BANK.indexOf(p.jenjang) < 0) throw new Error('Jenjang tidak dikenal.');
+    f.jenjang = p.jenjang || '';
+  }
+  if (!Object.keys(f).length) throw new Error('Pilih kategori atau jenjang tujuan.');
+  const dari = str_(p.dari, 60), want = {};
+  (Array.isArray(p.ids) ? p.ids : []).slice(0, 5000).forEach(function (i) { want[String(i)] = true; });
+  if (!dari && !Object.keys(want).length) throw new Error('Belum ada soal yang dipilih.');
+  if (dari && !f.kategori) throw new Error('Isi nama kategori.');
+  return withLock_(function () {
+    const t = readTable_('Bank');
+    const hit = t.rows.filter(function (r) { return dari ? String(r.kategori || '').trim() === dari : want[String(r.id)]; });
+    hit.forEach(function (r) { Object.assign(r, f); });
+    if (hit.length) rewrite_(t, t.rows);
+    return { updated: hit.length };
+  });
+}
+
 function bankDelete_(p) {
   return withLock_(function () {
     const t = readTable_('Bank');
@@ -2700,6 +2722,7 @@ const ROUTES = {
   wacanaDelete: ['admin', wacanaDelete_],
   bankList: ['admin', bankList_],
   bankSave: ['admin', bankSave_],
+  bankAtur: ['admin', bankAtur_],
   bankImport: ['admin', bankImport_],
   bankDelete: ['admin', bankDelete_],
   bankPick: ['admin', bankPick_],

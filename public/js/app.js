@@ -201,6 +201,14 @@ function fitMath(root) {
     const w = d.clientWidth, sw = k.scrollWidth;
     if (w > 0 && sw > w) k.style.fontSize = Math.max(0.5, Math.floor((w / sw) * 100) / 100) + 'em';
   });
+  /* rumus sebaris yang satu bagiannya lebih lebar dari kotaknya, dan tabel lebar: bisa digeser, tidak terpotong */
+  (root || document).querySelectorAll('.katex').forEach(k => {
+    if (k.closest('.katex-display')) return;
+    k.classList.remove('geser');
+    const p = k.closest('.t,.q-text,.sol,.imp-o,td,.bk-tx,.wc-card-b') || k.parentElement, w = p.clientWidth;
+    if (w > 0 && Array.from(k.querySelectorAll('.base')).some(b => b.offsetWidth > w)) k.classList.add('geser');
+  });
+  (root || document).querySelectorAll('.tbl-q').forEach(t => { t.classList.remove('geser'); if (t.clientWidth > 0 && t.scrollWidth > t.clientWidth + 2) t.classList.add('geser'); });
 }
 let fitMathT = 0;
 window.addEventListener('resize', () => { clearTimeout(fitMathT); fitMathT = setTimeout(() => fitMath(document), 200); });
@@ -884,7 +892,7 @@ function loadJs(src) {
   });
   return _JS[src];
 }
-const LIB_QR = 'js/vendor/qrcode.min.js?v=202612252300', LIB_JSQR = 'js/vendor/jsQR.min.js?v=202612252300';
+const LIB_QR = 'js/vendor/qrcode.min.js?v=202612262200', LIB_JSQR = 'js/vendor/jsQR.min.js?v=202612262200';
 const QIMG = {}; /* gambar QR terakhir per form: { data, nominal, nama } */
 const QSEQ = {};
 const QPEND = {}; /* nominal + teks QRIS per form yang QR-nya digambar saat dibuka */
@@ -1357,8 +1365,8 @@ function cbtMain() {
     '<div class="seg-s" role="group" aria-label="Ukuran huruf"><button data-act="fs" data-d="-1" aria-label="Perkecil huruf">A-</button><button data-act="fs" data-d="1" aria-label="Perbesar huruf">A+</button></div></div>' +
     qSplit(q.wacana, '<div class="q-text">' + fmt(q.teks) + '</div>' + (q.gambar ? '<img class="qimg" src="' + esc(q.gambar) + '" alt="Gambar soal">' : '') +
     (isBs ? '<p class="sm muted" style="margin-bottom:10px">' + ico('info', 'sm') + ' Tentukan setiap pernyataan Benar atau Salah.</p>' + bsTable(q, bsAns(q), null) : (multi ? '<p class="sm muted" style="margin-bottom:10px">' + ico('info', 'sm') + ' Jawaban benar lebih dari satu. Pilih semuanya.</p>' : '') + '<div role="' + (multi ? 'group' : 'radiogroup') + '">' + opts + '</div>'), false, wcHead(C.qs, C.cur)) +
-    '<div class="row between wrapf gap" style="margin-top:22px"><button class="btn btn-sec" data-act="prev"' + (C.cur === 0 ? ' disabled' : '') + '>' + ico('arrow_back', 'sm') + 'Sebelumnya</button>' +
-    '<button class="btn btn-amber" data-act="flag">' + ico('flag', 'sm') + (C.mk[q.id] ? 'Batalkan tanda' : 'Tandai ragu') + '</button>' +
+    '<div class="cbt-nav"><button class="btn btn-sec" data-act="prev"' + (C.cur === 0 ? ' disabled' : '') + '>' + ico('arrow_back', 'sm') + 'Sebelumnya</button>' +
+    '<button class="btn btn-amber" data-act="flag">' + ico('flag', 'sm') + (C.mk[q.id] ? 'Batal ragu' : 'Tandai ragu') + '</button>' +
     (last ? '<button class="btn btn-pri" data-act="finish">Selesai ' + ico('flag', 'sm') + '</button>' : '<button class="btn btn-pri" data-act="next">Selanjutnya ' + ico('arrow_forward', 'sm') + '</button>') + '</div></div>';
 }
 function cbtMap() {
@@ -1800,6 +1808,12 @@ function aExams() {
 }
 const SEL = { ex: new Set(), cd: new Set(), st: new Set() };
 const chk = (g, id, on) => '<input type="checkbox" class="chk" data-act="sel" data-g="' + g + '" data-id="' + esc(id) + '"' + (on ? ' checked' : '') + ' aria-label="Pilih">';
+/** Rincian harga satu ujian untuk admin: akses soal, pembahasan, dan total bila pembeli mengambil keduanya. */
+function hargaUjianHtml(e) {
+  const paid = e.akses === 'berbayar', hp = num(e.hargaPembahasan), jual = e.akses !== 'les' && e.tampilPembahasan === 'beli' && hp > 0;
+  const r = (a, b, c) => '<div' + (c ? ' class="' + c + '"' : '') + '><span>' + a + '</span><b>' + b + '</b></div>';
+  return '<div class="hrg">' + (paid ? r('Soal', rp(e.harga)) : '') + r('Pembahasan', jual ? rp(hp) : (e.tampilPembahasan === 'tidak' ? 'Tidak ada' : (paid ? 'Termasuk' : 'Gratis'))) + (paid && jual ? r('Total', rp(num(e.harga) + hp), 'tot') : '') + '</div>';
+}
 function examsAdminHtml(all) {
   const XF = S.xf || (S.xf = { kelas: '', akses: '' });
   SEL.ex.forEach(id => { if (!all.some(e => e.id === id)) SEL.ex.delete(id); });
@@ -1819,7 +1833,7 @@ function examsAdminHtml(all) {
       'Klik <b>Pratinjau</b> untuk melihat layar ujian persis seperti siswa, di ukuran laptop, tablet, atau HP. Jawaban di pratinjau tidak disimpan.',
       'Pastikan status <b>Aktif</b> agar ujian tampil untuk siswa. Tombol <b>Hasil peserta</b> menampilkan skor setiap peserta.'
     ]) +
-    filterBar + '<div class="glass pad">' + (d.length ? '<div class="tw"><table class="tbl"><thead><tr><th style="width:34px"><input type="checkbox" class="chk" data-act="sel-all" data-g="ex"' + (nsel && nsel === d.length ? ' checked' : '') + ' aria-label="Pilih semua"></th><th>Ujian</th><th>Jenjang</th><th>Durasi</th><th>Soal</th><th>Akses</th><th>Peserta</th><th>Status</th></tr></thead><tbody>' + d.map(e => '<tr class="ex-main' + (SEL.ex.has(e.id) ? ' row-sel' : '') + '"><td>' + chk('ex', e.id, SEL.ex.has(e.id)) + '</td><td style="max-width:300px"><b>' + esc(e.judul) + '</b><div class="xs muted" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(e.deskripsi || '') + '</div></td><td>' + esc(levelLabel(e)) + '</td><td class="tnum">' + e.durasi + ' mnt</td><td class="tnum">' + e.jumlahSoal + (!num(e.jumlahSoal) && e.status === 'aktif' ? '<div style="margin-top:4px" title="Selama belum ada soal, peserta melihat tombol Coming Soon yang tidak bisa ditekan">' + chip('Coming Soon', 'amber') + '</div>' : '') + '</td><td>' + sChip(e.akses) + (e.akses === 'berbayar' ? '<div class="xs tnum muted" style="margin-top:4px">' + rp(e.harga) + '</div>' : '') + '</td><td class="tnum">' + e.peserta + '</td><td>' + sChip(e.status) + (e.tglTerbit ? '<div class="xs muted" style="margin-top:4px">' + (examSoon(e) ? 'Terjadwal ' : 'Terbit ') + esc(fmtDate(e.tglTerbit)) + '</div>' : '') + '</td></tr>' +
+    filterBar + '<div class="glass pad">' + (d.length ? '<div class="tw"><table class="tbl"><thead><tr><th style="width:34px"><input type="checkbox" class="chk" data-act="sel-all" data-g="ex"' + (nsel && nsel === d.length ? ' checked' : '') + ' aria-label="Pilih semua"></th><th>Ujian</th><th>Jenjang</th><th>Durasi</th><th>Soal</th><th>Akses &amp; harga</th><th>Peserta</th><th>Status</th></tr></thead><tbody>' + d.map(e => '<tr class="ex-main' + (SEL.ex.has(e.id) ? ' row-sel' : '') + '"><td>' + chk('ex', e.id, SEL.ex.has(e.id)) + '</td><td style="max-width:300px"><b>' + esc(e.judul) + '</b><div class="xs muted" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(e.deskripsi || '') + '</div></td><td>' + esc(levelLabel(e)) + '</td><td class="tnum">' + e.durasi + ' mnt</td><td class="tnum">' + e.jumlahSoal + (!num(e.jumlahSoal) && e.status === 'aktif' ? '<div style="margin-top:4px" title="Selama belum ada soal, peserta melihat tombol Coming Soon yang tidak bisa ditekan">' + chip('Coming Soon', 'amber') + '</div>' : '') + '</td><td>' + sChip(e.akses) + hargaUjianHtml(e) + '</td><td class="tnum">' + e.peserta + '</td><td>' + sChip(e.status) + (e.tglTerbit ? '<div class="xs muted" style="margin-top:4px">' + (examSoon(e) ? 'Terjadwal ' : 'Terbit ') + esc(fmtDate(e.tglTerbit)) + '</div>' : '') + '</td></tr>' +
     '<tr class="ex-act' + (SEL.ex.has(e.id) ? ' row-sel' : '') + '"><td></td><td colspan="7"><div class="ex-acts"><button class="btn btn-sec s" data-act="goto" data-to="a-q" data-id="' + esc(e.id) + '" title="Ambil soal dari Bank Soal dan atur urutannya">' + ico('edit_note', 'sm') + 'Atur soal</button><button class="btn btn-sec s" data-act="ex-preview" data-id="' + esc(e.id) + '" title="Lihat layar ujian seperti yang dilihat siswa">' + ico('visibility', 'sm') + 'Pratinjau</button>' +
     '<span class="ex-sep" aria-hidden="true"></span><button class="btn btn-ghost xs-b" data-act="ex-results" data-id="' + esc(e.id) + '" title="Skor dan jawaban peserta">' + ico('leaderboard', 'sm') + 'Hasil peserta</button><button class="btn btn-ghost xs-b" data-act="ex-edit" data-id="' + esc(e.id) + '" title="Ubah judul, kelas, durasi, akses, dan harga">' + ico('edit', 'sm') + 'Ubah pengaturan</button><button class="btn btn-ghost xs-b danger-t" data-act="ex-del" data-id="' + esc(e.id) + '" title="Hapus ujian beserta soalnya">' + ico('delete', 'sm') + 'Hapus</button></div></td></tr>').join('') + '</tbody></table></div>' : (all.length ? empty('filter_alt_off', 'Tidak ada ujian', 'Tidak ada ujian yang cocok dengan filter.') : empty('quiz', 'Belum ada ujian', 'Buat ujian pertama, lalu tambahkan soal.'))) + '</div>' + paketAdminHtml();
 }
@@ -1962,7 +1976,7 @@ function qeShell() {
     '<div class="glass pad"><h3 class="row gap-s" style="font-size:17px;margin-bottom:10px">' + ico('lightbulb') + 'Pembahasan (tampil setelah ujian)</h3><div class="fmt-bar"><button type="button" class="btn btn-sec s" data-act="tbl-open" data-target="qe-pemb">' + ico('table_chart', 'sm') + 'Tabel</button><button type="button" class="btn btn-sec s" data-act="upload" data-target="qe-pemb" data-kind="soal" data-mode="append">' + ico('image', 'sm') + 'Sisipkan gambar</button></div><textarea class="inp qe-f" id="qe-pemb" rows="5" maxlength="3000" placeholder="Uraikan langkah penyelesaian. Boleh memakai LaTeX."></textarea><p class="xs muted" style="margin-top:6px">Gambar bisa diunggah dengan tombol di atas, atau tempel <b>URL gambar</b> pada barisnya sendiri (satu URL per baris). Tautan tanpa ekstensi .jpg/.png juga dicoba ditampilkan sebagai gambar; bila gagal, tampil sebagai tautan.</p></div>' +
     '<div class="qe-savebar"><span class="sm muted" id="qe-savehint">' + (QE.cur >= 0 ? 'Mengedit soal nomor ' + (QE.cur + 1) : 'Soal baru') + '</span><div class="row gap-s"><button class="btn btn-sec" data-act="qe-save-new">' + ico('library_add', 'sm') + 'Simpan &amp; soal baru</button><button class="btn btn-pri" data-act="qe-save">' + ico('save', 'sm') + 'Simpan soal</button></div></div></div>' +
     '<div style="position:sticky;top:84px"><div class="glass pad" style="margin-bottom:20px"><div class="row between gap-s" style="margin-bottom:10px"><h3 style="font-size:17px" class="row gap-s">' + ico('visibility') + 'Pratinjau tampilan siswa</h3><button class="btn btn-sec s" data-act="qe-pv-full" title="Buka layar ujian sungguhan (laptop, tablet, HP) untuk soal ini">' + ico('fullscreen', 'sm') + 'Layar penuh</button></div><div id="qe-pv"></div></div>' +
-    '<div class="glass pad"><div class="row between" style="margin-bottom:10px"><h3 style="font-size:17px" class="row gap-s">' + ico('grid_view') + 'Navigasi soal</h3><span class="xs muted">' + QE.qs.length + ' soal</span></div><div class="qmap" id="qe-map"></div><button class="btn btn-sec block" style="margin-top:14px" data-act="qe-new">' + ico('add', 'sm') + 'Tambah soal ke-' + (QE.qs.length + 1) + '</button></div></div></div>';
+    '<div class="glass pad"><div class="row between" style="margin-bottom:10px"><h3 style="font-size:17px" class="row gap-s">' + ico('grid_view') + 'Navigasi soal</h3><span class="xs muted">' + QE.qs.length + ' soal</span></div>' + (QE.bank ? '<select class="inp" id="qe-nk" style="margin-bottom:10px" aria-label="Tampilkan nomor soal per kategori"></select>' : '') + '<div class="qe-nav"><div class="qmap" id="qe-map"></div></div><button class="btn btn-sec block" style="margin-top:14px" data-act="qe-new">' + ico('add', 'sm') + 'Tambah soal ke-' + (QE.qs.length + 1) + '</button></div></div></div>';
 }
 function qCur() { return QE.cur >= 0 ? QE.qs[QE.cur] : null; }
 function loadQForm() {
@@ -1976,7 +1990,8 @@ function loadQForm() {
   QE.wcFromList = false;
   $('#qe-tipe').value = QE.tipe; $('#qe-bobot').value = q.bobot || 1; $('#qe-teks').value = q.teks || ''; $('#qe-gambar').value = q.gambar || ''; $('#qe-pemb').value = q.pembahasan || '';
   ['A', 'B', 'C', 'D', 'E'].forEach(k => { $('#qe-o' + k).value = q['opsi' + k] || ''; });
-  if (QE.bank) { const kt = $('#qe-kat'), jn = $('#qe-jen'); if (kt) kt.value = q.kategori || ''; if (jn) jn.value = q.jenjang || 'Umum'; }
+  if (QE.bank) { const kt = $('#qe-kat'), jn = $('#qe-jen'); const P = !qCur() && S.params || {}; if (kt) kt.value = q.kategori || P.kat || ''; if (jn) jn.value = q.jenjang || P.jen || 'Umum'; if (jn && !jn.value) jn.value = 'Umum'; }
+  if (qCur() && QE.bank && QE.navK && katKey(q) !== QE.navK) QE.navK = katKey(q);
   QE.dirty = false; paintWc(); paintQE();
 }
 function readQForm() {
@@ -1992,7 +2007,8 @@ function paintQE() {
   const bs = QE.tipe === 'bs'; const bb = $('#qe-bsbox'), ob = $('#qe-optbox'); if (bb) bb.classList.toggle('hide', !bs); if (ob) ob.classList.toggle('hide', bs); if (bs) bsRows();
   ['A', 'B', 'C', 'D', 'E'].forEach(k => { const r = $('#qr-' + k); if (r) r.classList.toggle('key', QE.keys.indexOf(k) > -1); });
   const h = $('#qe-keyhint'); if (h && !bs) h.textContent = QE.tipe === 'ganda' ? 'Pilih 2 atau lebih kunci' : 'Pilih tepat 1 kunci';
-  const m = $('#qe-map'); if (m) m.innerHTML = QE.qs.map((q, i) => { const w = q.idWacana ? wcFind(QE.wl, q.idWacana) : null; return '<button class="' + (i === QE.cur ? 'cur ans ' : '') + (w ? 'wc' : '') + '" data-act="qe-go" data-i="' + i + '"' + (w ? ' title="Soal ' + (i + 1) + ' · ' + esc(w.judul) + '"' : '') + '>' + (i + 1) + '</button>'; }).join('') + (QE.cur < 0 ? '<button class="cur ans">+</button>' : '');
+  const m = $('#qe-map'); if (m) m.innerHTML = QE.qs.map((q, i) => { if (QE.bank && QE.navK && katKey(q) !== QE.navK) return ''; const w = q.idWacana ? wcFind(QE.wl, q.idWacana) : null; return '<button class="' + (i === QE.cur ? 'cur ans ' : '') + (w ? 'wc' : '') + '" data-act="qe-go" data-i="' + i + '"' + (w ? ' title="Soal ' + (i + 1) + ' · ' + esc(w.judul) + '"' : '') + '>' + (i + 1) + '</button>'; }).join('') + (QE.cur < 0 ? '<button class="cur ans">+</button>' : '');
+  const nk = $('#qe-nk'); if (nk) { const ks = Array.from(new Set(QE.qs.map(katKey))).sort(urutAlami); if (QE.navK && ks.indexOf(QE.navK) < 0) QE.navK = ''; nk.innerHTML = '<option value="">Semua kategori (' + QE.qs.length + ')</option>' + ks.map(k => '<option value="' + esc(k) + '"' + (QE.navK === k ? ' selected' : '') + '>' + esc(katNama(k)) + ' (' + QE.qs.filter(q => katKey(q) === k).length + ')</option>').join(''); }
   const sh = $('#qe-savehint'); if (sh) sh.textContent = QE.cur >= 0 ? 'Mengedit soal nomor ' + (QE.cur + 1) : 'Soal baru (belum disimpan)';
   paintPreview();
 }
@@ -2417,10 +2433,11 @@ function kpPayModal(id) {
 
 
 /* ---------- BANK SOAL ---------- */
-const KB = { q: '', j: '', t: '', k: '', w: '', pp: [10, 15, 20, 30].indexOf(parseInt(ls.get('pf_kb_pp'), 10)) > -1 ? parseInt(ls.get('pf_kb_pp'), 10) : 10, page: 1, tab: 'soal' };
+const KB = { q: '', j: '', t: '', k: '', w: '', u: '', s: '', buka: '', pp: [10, 15, 20, 30].indexOf(parseInt(ls.get('pf_kb_pp'), 10)) > -1 ? parseInt(ls.get('pf_kb_pp'), 10) : 10, page: 1, tab: 'soal' };
 /** Bank Soal per halaman: daftar terfilter, baris halaman ini, dan jumlah halaman. */
 function bankPage() {
-  const list = bankFilter(cache.bk.data.questions, KB), pp = KB.pp, pages = Math.max(1, Math.ceil(list.length / pp));
+  const list = bankFilter(cache.bk.data.questions, KB), pp = KB.pp; if (KB.s === 'baru') list.reverse();
+  const pages = Math.max(1, Math.ceil(list.length / pp));
   KB.page = Math.min(pages, Math.max(1, KB.page));
   const st = (KB.page - 1) * pp;
   return { list: list, shown: list.slice(st, st + pp), st: st, pp: pp, pages: pages };
@@ -2443,10 +2460,10 @@ const bankPlain = x => {
 };
 function bankFilter(list, F) {
   const q = F.q.trim().toLowerCase();
-  return list.filter(x => jjMatch(x, F.j) && (!F.t || x.tipe === F.t) && (!F.k || x.kategori === F.k) && (!F.w || (F.w === '-' ? !x.idWacana : x.idWacana === F.w)) && (!q || (x.teks + ' ' + x.kategori + ' ' + x.sumber).toLowerCase().indexOf(q) > -1));
+  return list.filter(x => jjMatch(x, F.j) && (!F.t || x.tipe === F.t) && (!F.k || (F.k === '-' ? !String(x.kategori || '').trim() : String(x.kategori || '').trim() === F.k)) && (!F.u || (F.u === '1' ? !!x.dipakai : !x.dipakai)) && (!F.w || (F.w === '-' ? !x.idWacana : x.idWacana === F.w)) && (!q || (x.teks + ' ' + x.kategori + ' ' + x.sumber).toLowerCase().indexOf(q) > -1));
 }
 function bankBar(pre, F, list, wl) {
-  return '<div class="row gap wrapf" style="margin-bottom:14px"><div class="search">' + ico('search') + '<input class="inp" id="' + pre + '-q" placeholder="Cari teks soal, kategori, atau asal..." value="' + esc(F.q) + '" autocomplete="off"></div>' +
+  return '<div class="bp-tools"><div class="search">' + ico('search') + '<input class="inp" id="' + pre + '-q" placeholder="Cari teks soal, kategori, atau asal..." value="' + esc(F.q) + '" autocomplete="off"></div>' +
     '<select class="inp" id="' + pre + '-j" style="width:auto" aria-label="Jenjang">' + jjOpts(F.j, true) + '</select>' +
     '<select class="inp" id="' + pre + '-t" style="width:auto" aria-label="Tipe soal"><option value="">Semua tipe</option>' + Object.keys(TIPE_LB).map(k => '<option value="' + k + '"' + (F.t === k ? ' selected' : '') + '>' + TIPE_LB[k] + '</option>').join('') + '</select>' +
     '<select class="inp" id="' + pre + '-k" style="width:auto" aria-label="Kategori"><option value="">Semua kategori</option>' + bankKats(list).map(k => '<option' + (F.k === k ? ' selected' : '') + '>' + esc(k) + '</option>').join('') + '</select>' +
@@ -2469,31 +2486,125 @@ function aBank() {
   adminFrame('a-bank', 'Bank Soal');
   if (!cache.bk) adminBody(skel(1, 100) + skel(5, 60));
   if (S.params.open === 'wacana') { KB.tab = 'wacana'; S.params.open = ''; }
-  swr('bk', 'bankList', {}, d => { if (S.route === 'a-bank') { adminBody(bankShell(d.questions)); paintBank(); } }).catch(loadErr('retry-bank'));
+  swr('bk', 'bankList', {}, d => { if (S.route === 'a-bank') { const y = $('#bk-tbl') ? window.scrollY : 0, fk = document.activeElement && document.activeElement.id === 'bk-q'; adminBody(bankShell(d.questions)); paintBank(); window.scrollTo(0, y); if (fk && $('#bk-q')) { const i = $('#bk-q'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); } } }).catch(loadErr('retry-bank'));
+}
+/** Bank Soal: kelompok jenjang > kategori, supaya tetap mudah dicari walau soal sudah ratusan. */
+const katKey = x => String(x.kategori || '').trim() || '-';
+const katNama = k => k === '-' ? 'Tanpa kategori' : k;
+const urutAlami = (a, b) => (a === '-') - (b === '-') || a.localeCompare(b, 'id', { numeric: true, sensitivity: 'base' });
+function bankKatList(list) {
+  const m = {}; list.filter(x => jjMatch(x, KB.j)).forEach(x => { const k = katKey(x), o = m[k] = m[k] || { k: k, n: 0, bebas: 0 }; o.n++; if (!x.dipakai) o.bebas++; });
+  return Object.keys(m).sort(urutAlami).map(k => m[k]);
 }
 function bankShell(list) {
-  const n = SEL.bk.size;
-  return pageHead('Bank Soal', list.length + ' soal tersimpan. Paket ujian mengambil salinan soal dari sini, jadi soal tetap aman walau paket ujian dihapus.',
-    (n ? '<button class="btn btn-danger" data-act="bk-del-sel">' + ico('delete', 'sm') + 'Hapus terpilih (' + n + ')</button>' : '') + (list.length ? '<button class="btn btn-sec" style="color:var(--r-tx)" data-act="bk-del-all">' + ico('delete_sweep', 'sm') + 'Hapus semua</button>' : '') + '<button class="btn btn-sec" data-act="imp-open">' + ico('upload_file', 'sm') + 'Impor Excel</button>' + '<button class="btn btn-pri" data-act="goto" data-to="a-bq" data-id="">' + ico('add_circle', 'sm') + 'Tambah Soal</button>') +
-    guide('bank', 'Cara memakai Bank Soal', [
-      'Punya banyak soal? Klik <b>Impor Excel</b>, unduh templatenya, isi, lalu unggah. Semua soal diperiksa dulu sebelum disimpan.',
-      'Klik <b>Tambah Soal</b>. Pilih tipe soal, tulis teks soal (boleh rumus), isi pilihan jawaban, lalu klik huruf opsi untuk menandai kunci.',
-      'Soal berwacana (bacaan, tabel, atau gambar yang dipakai beberapa soal): buat wacananya sekali di kartu <b>Wacana</b>, lalu pilih wacana yang sama di setiap soalnya.',
-      'Tombol <b>Simpan &amp; soal baru</b> otomatis memakai wacana yang sama untuk soal berikutnya, jadi soal 1 s.d. 5 untuk Wacana A bisa diketik berturut-turut.',
-      'Tab <b>Wacana</b> menampilkan semua wacana: ubah isinya, tambah soal, atau lihat soal yang memakainya.',
-      'Masukkan soal ke ujian lewat menu <b>Ujian &amp; Soal</b>, tombol <b>Atur soal</b>, lalu <b>Ambil dari Bank Soal</b>.'
-    ]) +
+  if (KB.k && !bankKatList(list).some(o => o.k === KB.k)) KB.k = '';
+  const bebas = list.filter(x => !x.dipakai).length, nk = new Set(list.map(katKey).filter(k => k !== '-')).size;
+  return pageHead('Bank Soal', '<b>' + list.length + '</b> soal, <b>' + nk + '</b> kategori, <b>' + bebas + '</b> belum dipakai di ujian mana pun.',
+    '<button class="btn btn-sec" data-act="imp-open">' + ico('upload_file', 'sm') + 'Impor Excel</button><button class="btn btn-pri" data-act="bk-new">' + ico('add_circle', 'sm') + 'Tambah Soal</button>') +
     '<div class="tabs" style="margin-bottom:14px" role="tablist"><button role="tab" aria-selected="' + (KB.tab !== 'wacana') + '" class="' + (KB.tab !== 'wacana' ? 'on' : '') + '" data-act="bk-tab" data-t="soal">' + ico('quiz', 'sm') + 'Soal <span class="cnt">' + list.length + '</span></button><button role="tab" aria-selected="' + (KB.tab === 'wacana') + '" class="' + (KB.tab === 'wacana' ? 'on' : '') + '" data-act="bk-tab" data-t="wacana">' + ico('menu_book', 'sm') + 'Wacana <span class="cnt">' + bankWl().length + '</span></button></div>' +
-    (KB.tab === 'wacana' ? wcPanelHtml() : '<div class="glass pad">' + bankBar('bk', KB, list, bankWl()) + '<div id="bk-tbl"></div></div>');
+    (KB.tab === 'wacana' ? wcPanelHtml() : (list.length ? '<div id="bk-jj"></div><div class="bk-lay"><aside class="glass bk-side" id="bk-side"></aside><div class="glass pad bk-main"><div id="bk-head"></div>' + bankTools() + '<div id="bk-tbl"></div></div></div><div id="bk-bar"></div>'
+      : '<div class="glass pad">' + empty('inventory_2', 'Bank Soal masih kosong', 'Klik Tambah Soal untuk membuat soal pertama, atau Impor Excel untuk memasukkan banyak soal sekaligus.') + '</div>')) +
+    '<div style="margin-top:16px">' + guide('bank', 'Cara memakai Bank Soal', [
+      'Pilih jenjang di atas, lalu <b>kategori</b> di sebelah kiri. Di HP, tekan tombol Kategori.',
+      'Klik soal untuk melihat pilihan jawaban, kunci, dan pembahasannya tanpa membuka editor.',
+      'Centang beberapa soal untuk <b>memasukkannya ke ujian</b>, memindahkan kategori atau jenjang, atau menghapusnya sekaligus.',
+      'Nama kategori bisa diganti lewat tombol <b>Ganti nama</b> setelah kategorinya dipilih. Nama yang sama otomatis digabung.',
+      'Punya banyak soal? Klik <b>Impor Excel</b>. Satu bacaan untuk beberapa soal dibuat di tab <b>Wacana</b>.'
+    ]) + '</div>';
+}
+function bankTools() {
+  const wl = bankWl(), o = (v, t, s) => '<option value="' + esc(v) + '"' + (s === v ? ' selected' : '') + '>' + esc(t) + '</option>';
+  return '<div class="bk-tools"><div class="search">' + ico('search') + '<input class="inp" id="bk-q" placeholder="Cari isi soal, kategori, atau asal..." value="' + esc(KB.q) + '" autocomplete="off"></div>' +
+    '<select class="inp" id="bk-t" aria-label="Tipe soal">' + o('', 'Semua tipe', KB.t) + Object.keys(TIPE_LB).map(k => o(k, TIPE_LB[k], KB.t)).join('') + '</select>' +
+    '<select class="inp" id="bk-u" aria-label="Pemakaian soal">' + o('', 'Dipakai atau belum', KB.u) + o('0', 'Belum dipakai', KB.u) + o('1', 'Sudah dipakai', KB.u) + '</select>' +
+    (wl.length ? '<select class="inp" id="bk-w" aria-label="Wacana">' + o('', 'Semua wacana', KB.w) + o('-', 'Tanpa wacana', KB.w) + wl.map(w => o(w.id, w.judul, KB.w)).join('') + '</select>' : '') +
+    '<select class="inp" id="bk-s" aria-label="Urutan">' + o('', 'Urut nomor', KB.s) + o('baru', 'Terbaru dulu', KB.s) + '</select></div>';
+}
+function bankJjHtml() {
+  const all = cache.bk.data.questions, ada = JJ_KELAS.concat(JJ_ALL).filter(j => all.some(x => x.jenjang === j));
+  if (all.some(x => !x.jenjang)) ada.push('Umum');
+  if (KB.j && ada.indexOf(KB.j) < 0) KB.j = '';
+  if (ada.length < 2) return '';
+  const b = (v, t, n) => '<button type="button" class="bk-jj' + (KB.j === v ? ' on' : '') + '" data-act="bk-jj" data-v="' + v + '" aria-pressed="' + (KB.j === v) + '">' + t + '<span>' + n + '</span></button>';
+  return '<div class="bk-jjs" role="group" aria-label="Jenjang">' + b('', 'Semua jenjang', all.length) + ada.map(j => b(j, j === 'Umum' ? 'Umum' : jjLabel(j), all.filter(x => jjMatch(x, j)).length)).join('') + '</div>';
+}
+function bankKatHtml() {
+  const ks = bankKatList(cache.bk.data.questions), tot = ks.reduce((a, o) => a + o.n, 0);
+  const b = (v, t, n, bebas) => '<button type="button" class="bk-kat' + (KB.k === v ? ' on' : '') + '" data-act="bk-kat" data-v="' + esc(v) + '" data-cari="' + esc(t.toLowerCase()) + '">' + ico(v === '' ? 'apps' : (v === '-' ? 'folder_off' : 'folder'), 'sm') + '<span class="nm">' + esc(t) + (bebas ? '<small>' + bebas + ' belum dipakai</small>' : '') + '</span><span class="n">' + n + '</span></button>';
+  return (ks.length > 8 ? '<div class="search bk-kcari">' + ico('search', 'sm') + '<input class="inp" data-keep="1" id="bk-kq" placeholder="Cari kategori..." autocomplete="off"></div>' : '') +
+    '<div class="bk-kats">' + b('', 'Semua kategori', tot, 0) + ks.map(o => b(o.k, katNama(o.k), o.n, o.bebas)).join('') + '</div>';
+}
+const bankAktif = () => !!(KB.q || KB.t || KB.u || KB.w);
+function bankCard(x) {
+  const on = SEL.bk.has(x.id), buka = KB.buka === x.id, w = wcFind(bankWl(), x.idWacana);
+  return '<article class="bk-q' + (on ? ' sel' : '') + (buka ? ' open' : '') + '" data-id="' + esc(x.id) + '"><label class="bk-ck">' + chk('bk', x.id, on) + '</label>' +
+    '<div class="bk-b"><div class="bk-t" data-act="bk-lihat" data-id="' + esc(x.id) + '" role="button" tabindex="0" aria-expanded="' + buka + '"><span class="bk-no">' + x.urutan + '</span><div class="bk-tx">' + (buka ? '<b class="sm">Isi lengkap soal</b>' : (x.gambar ? ico('image', 'sm') + ' ' : '') + fmt(bankPlain(x))) + '</div>' + ico('expand_more', 'bk-ar') + '</div>' + '<span class="bk-act"><button class="icon-btn" data-act="goto" data-to="a-bq" data-id="' + esc(x.id) + '" aria-label="Ubah soal ' + x.urutan + '" title="Ubah">' + ico('edit') + '</button><button class="icon-btn danger" data-act="bk-del" data-id="' + esc(x.id) + '" aria-label="Hapus soal ' + x.urutan + '" title="Hapus">' + ico('delete') + '</button></span>' +
+    (buka ? '<div class="bk-isi sm">' + impIsi(Object.assign({}, x, { st: x.tipe === 'bs' ? bsParse(x) : [], wc: null })) + '</div>' : '') +
+    '<div class="bk-m">' + chip(TIPE_LB[x.tipe] || x.tipe, 'gray') + (KB.j && KB.j === x.jenjang ? '' : chip(jjLabel(x.jenjang), 'blue')) + (KB.k ? '' : '<button type="button" class="chip chip-purple bk-kc" data-act="bk-kat" data-v="' + esc(katKey(x)) + '" title="Tampilkan kategori ini">' + esc(katNama(katKey(x))) + '</button>') + (w ? wcChip(bankWl(), w.id) : '') +
+    (x.dipakai ? '<span title="' + esc(x.paket.join(', ')) + '">' + chip(x.dipakai === 1 ? 'Dipakai: ' + x.paket[0] : 'Dipakai di ' + x.dipakai + ' ujian', 'green') + '</span>' : chip('Belum dipakai', 'amber')) +
+    '</div></div></article>';
 }
 function paintBank() {
   const t = $('#bk-tbl'); if (!t || !cache.bk) return;
-  const all = cache.bk.data.questions, pg = bankPage(), list = pg.list, shown = pg.shown;
-  t.innerHTML = list.length ? '<div class="row between wrapf gap" style="margin-bottom:8px"><p class="xs muted">Menampilkan ' + (pg.st + 1) + '&ndash;' + (pg.st + shown.length) + ' dari ' + list.length + ' soal' + (list.length !== all.length ? ' (total ' + all.length + ')' : '') + (list.length > shown.length ? ' &bull; <a href="javascript:void(0)" data-act="bk-sel-all" style="color:var(--pri);font-weight:700">Pilih semua ' + list.length + ' soal</a>' : '') + '</p><label class="row gap-s xs muted">Tampil <select class="inp" id="bk-pp" style="width:auto;padding:6px 10px" aria-label="Soal per halaman">' + [10, 15, 20, 30].map(n => '<option value="' + n + '"' + (n === KB.pp ? ' selected' : '') + '>' + n + '</option>').join('') + '</select> per halaman</label></div><div class="tw"><table class="tbl"><thead><tr><th style="width:34px"><input type="checkbox" class="chk" data-act="sel-all" data-g="bk"' + (shown.every(x => SEL.bk.has(x.id)) ? ' checked' : '') + ' aria-label="Pilih semua di halaman ini"></th><th>No</th><th>Soal</th><th>Tipe</th><th>Jenjang</th><th>Kategori</th><th>Dipakai di</th><th></th></tr></thead><tbody>' +
-    shown.map(x => '<tr' + (SEL.bk.has(x.id) ? ' class="row-sel"' : '') + '><td>' + chk('bk', x.id, SEL.bk.has(x.id)) + '</td><td class="tnum">' + x.urutan + '</td><td style="max-width:420px"><div class="sm">' + (x.gambar ? ico('image', 'sm') + ' ' : '') + fmt(bankPlain(x)) + '</div>' + (x.idWacana ? '<div style="margin-top:4px">' + wcChip(bankWl(), x.idWacana) + '</div>' : '') + (x.sumber ? '<div class="xs muted">Asal: ' + esc(x.sumber) + '</div>' : '') + '</td><td>' + chip(TIPE_LB[x.tipe] || x.tipe, 'gray') + '</td><td>' + (x.jenjang ? chip(jjLabel(x.jenjang), 'blue') : '<span class="muted">Umum</span>') + '</td><td>' + (x.kategori ? esc(x.kategori) : '<span class="muted">-</span>') + '</td><td>' + (x.dipakai ? '<span title="' + esc(x.paket.join(', ')) + '">' + chip(x.dipakai + ' paket', 'green') + '</span>' : '<span class="muted">Belum dipakai</span>') + '</td><td><div class="acts"><button class="icon-btn" data-act="goto" data-to="a-bq" data-id="' + esc(x.id) + '" aria-label="Ubah" title="Ubah">' + ico('edit') + '</button><button class="icon-btn danger" data-act="bk-del" data-id="' + esc(x.id) + '" aria-label="Hapus" title="Hapus">' + ico('delete') + '</button></div></td></tr>').join('') + '</tbody></table></div>' +
-    '<div class="pager-wrap">' + pagerHtml(pg.page === undefined ? KB.page : pg.page, pg.pages, 'bk-page') + '</div>' : empty('inventory_2', all.length ? 'Soal tidak ditemukan' : 'Bank Soal masih kosong', all.length ? 'Ubah kata kunci atau filter.' : 'Klik Tambah Soal untuk membuat soal pertama, atau Impor Excel untuk memasukkan banyak soal sekaligus.');
+  const all = cache.bk.data.questions;
+  Array.from(SEL.bk).forEach(id => { if (!all.some(x => x.id === id)) SEL.bk.delete(id); });
+  $('#bk-jj').innerHTML = bankJjHtml();
+  if (KB.k && !bankKatList(all).some(o => o.k === KB.k)) KB.k = '';
+  const side = $('#bk-side'), sc = $('.bk-kats', side), y = sc ? sc.scrollTop : 0, kq = val('bk-kq');
+  side.innerHTML = '<h3 class="bk-sh">' + ico('folder_open', 'sm') + 'Kategori</h3>' + bankKatHtml();
+  if (kq && $('#bk-kq', side)) { $('#bk-kq', side).value = kq; bankKatCari($('#bk-kq', side)); }
+  if ($('.bk-kats', side)) $('.bk-kats', side).scrollTop = y;
+  const pg = bankPage(), list = pg.list, shown = pg.shown;
+  $('#bk-head').innerHTML = '<div class="bk-h"><div class="bk-ht"><h2>' + esc(KB.k ? katNama(KB.k) : 'Semua soal') + '</h2><span class="sm muted">' + list.length + ' soal' + (KB.j ? ', ' + esc(KB.j === 'Umum' ? 'Umum' : jjLabel(KB.j)) : '') + '</span></div><div class="row gap-s"><button type="button" class="btn btn-sec s bk-kbtn" data-act="bk-katm">' + ico('folder_open', 'sm') + 'Kategori</button>' + (KB.k && KB.k !== '-' ? '<button type="button" class="btn btn-ghost s" data-act="bk-nama">' + ico('edit', 'sm') + 'Ganti nama</button>' : '') + '</div></div>';
+  t.innerHTML = list.length ? '<div class="bk-info"><label class="row gap-s sm"><input type="checkbox" class="chk" data-act="sel-all" data-g="bk"' + (shown.every(x => SEL.bk.has(x.id)) ? ' checked' : '') + '> Pilih halaman ini</label>' + (list.length > shown.length ? '<button type="button" class="bk-link" data-act="bk-sel-all">Pilih semua ' + list.length + ' soal</button>' : '') + (bankAktif() ? '<button type="button" class="bk-link" data-act="bk-reset">Hapus filter</button>' : '') + '<label class="row gap-s xs muted bk-pp">Tampil <select class="inp" id="bk-pp" aria-label="Soal per halaman">' + [10, 15, 20, 30].map(n => '<option value="' + n + '"' + (n === KB.pp ? ' selected' : '') + '>' + n + '</option>').join('') + '</select></label></div>' +
+    '<div class="bk-list">' + shown.map(bankCard).join('') + '</div><div class="pager-wrap"><span class="xs muted">' + (pg.st + 1) + '&ndash;' + (pg.st + shown.length) + ' dari ' + list.length + '</span>' + pagerHtml(KB.page, pg.pages, 'bk-page') + '</div>'
+    : empty('search_off', 'Soal tidak ditemukan', 'Tidak ada soal yang cocok dengan pencarian atau filter ini.', '<button class="btn btn-sec s" style="margin-top:10px" data-act="bk-reset">Hapus filter</button>');
+  const n = SEL.bk.size, bar = $('#bk-bar');
+  bar.innerHTML = n ? '<div class="bk-bar" role="toolbar" aria-label="Aksi soal terpilih"><div class="row gap-s"><button class="icon-btn" data-act="bk-batal" aria-label="Batalkan pilihan" title="Batalkan pilihan">' + ico('close') + '</button><b>' + n + ' soal dipilih</b></div><div class="row gap-s bk-bb"><button class="btn btn-pri s" data-act="bk-keujian">' + ico('playlist_add', 'sm') + 'Masukkan ke ujian</button><button class="btn btn-sec s" data-act="bk-pindah">' + ico('drive_file_move', 'sm') + 'Pindahkan</button><button class="btn btn-sec s danger-t" data-act="bk-del-sel">' + ico('delete', 'sm') + 'Hapus</button></div></div>' : '';
   math(t);
 }
+function bankKatCari(el) {
+  const q = el.value.trim().toLowerCase(); $$('.bk-kat', el.closest('#bk-side,.m-body')).forEach(b => b.classList.toggle('hide', !!q && !!b.dataset.v && b.dataset.cari.indexOf(q) < 0));
+}
+const katDatalist = id => '<datalist id="' + id + '">' + bankKats(cache.bk.data.questions).sort(urutAlami).map(k => '<option value="' + esc(k) + '">').join('') + '</datalist>';
+async function bankAtur(payload, pesan) {
+  await api('bankAtur', payload).catch(e => { throw new Error(/Aksi tidak dikenal/i.test(e.message) ? 'Kode.gs di server belum versi terbaru. Perbarui lalu Deploy > New version.' : e.message); });
+  const d = await api('bankList', {}); cache.bk = { data: d, t: Date.now() }; closeModal(); toast(pesan, 'success');
+  if (S.route === 'a-bank') { adminBody(bankShell(d.questions)); paintBank(); }
+}
+const BANK_ACT = {
+  'bk-new': () => go('a-bq', { id: '', kat: KB.k === '-' ? '' : KB.k, jen: KB.j }),
+  'bk-jj': el => { KB.j = el.dataset.v; KB.page = 1; paintBank(); },
+  'bk-kat': el => { KB.k = el.dataset.v; KB.page = 1; KB.buka = ''; if ($('#modal.open')) closeModal(); paintBank(); const h = $('#bk-head'); if (h && h.getBoundingClientRect().top < 0) h.scrollIntoView({ block: 'start' }); },
+  'bk-katm': () => openModal({ title: 'Pilih kategori', noFocus: true, body: bankKatHtml() }),
+  'bk-lihat': (el, ev) => { if (ev && ev.target.closest('a')) return; KB.buka = KB.buka === el.dataset.id ? '' : el.dataset.id; paintBank(); },
+  'bk-reset': () => { Object.assign(KB, { q: '', t: '', u: '', w: '', page: 1 }); adminBody(bankShell(cache.bk.data.questions)); paintBank(); },
+  'bk-batal': () => { SEL.bk.clear(); paintBank(); },
+  'bk-nama': () => openModal({ title: 'Ganti nama kategori', body: '<label class="lbl" for="bn-n">Nama baru untuk "' + esc(KB.k) + '"</label><input class="inp" id="bn-n" maxlength="60" list="bn-dl" value="' + esc(KB.k) + '" data-enter="bk-nama-ok">' + katDatalist('bn-dl') + '<p class="xs muted" style="margin-top:8px">Berlaku untuk semua soal di kategori ini, di semua jenjang. Bila namanya sama dengan kategori lain, keduanya digabung.</p>', foot: '<button class="btn btn-ghost" data-act="modal-close">Batal</button><button class="btn btn-pri" data-act="bk-nama-ok">Simpan</button>' }),
+  'bk-nama-ok': el => run(el, async () => {
+    const b = val('bn-n').trim().replace(/\s+/g, ' '), a = KB.k; if (!need('bn-n')) { toast('Isi nama kategori.', 'error'); return; }
+    if (a === b) { closeModal(); return; }
+    KB.k = b; try { await bankAtur({ dari: a, kategori: b }, 'Kategori diganti menjadi "' + b + '".'); } catch (e) { KB.k = a; throw e; }
+  }),
+  'bk-pindah': () => openModal({ title: 'Pindahkan ' + SEL.bk.size + ' soal', body: '<div class="field"><label class="lbl" for="bp2-k">Kategori</label><input class="inp" id="bp2-k" maxlength="60" list="bp2-dl" placeholder="Kosongkan bila tidak diubah">' + katDatalist('bp2-dl') + '<p class="xs muted" style="margin-top:6px">Pilih yang sudah ada atau ketik nama baru.</p></div><div class="field" style="margin-top:14px"><label class="lbl" for="bp2-j">Jenjang</label><select class="inp" id="bp2-j"><option value="*">Tidak diubah</option>' + jjOpts('*', false) + '</select></div>', foot: '<button class="btn btn-ghost" data-act="modal-close">Batal</button><button class="btn btn-pri" data-act="bk-pindah-ok">Pindahkan</button>' }),
+  'bk-pindah-ok': el => run(el, async () => {
+    const k = val('bp2-k').trim().replace(/\s+/g, ' '), j = val('bp2-j'), p = { ids: Array.from(SEL.bk) }; if (!k && j === '*') { toast('Pilih kategori atau jenjang tujuan.', 'error'); return; }
+    if (k) p.kategori = k; if (j !== '*') p.jenjang = j === 'Umum' ? '' : j;
+    await bankAtur(p, p.ids.length + ' soal dipindahkan.'); SEL.bk.clear(); if (S.route === 'a-bank') paintBank();
+  }),
+  'bk-keujian': el => run(el, async () => {
+    const d = await api('examList', {}); cache.xlist = { data: d, t: Date.now() };
+    if (!d.length) { toast('Belum ada ujian. Buat dulu di menu Ujian & Soal.', 'warn'); return; }
+    openModal({ title: 'Masukkan ' + SEL.bk.size + ' soal ke ujian', body: '<label class="lbl" for="bu-x">Pilih ujian</label><select class="inp" id="bu-x">' + d.map(e => '<option value="' + esc(e.id) + '">' + esc(e.judul) + ' (' + num(e.jumlahSoal) + ' soal)</option>').join('') + '</select><p class="xs muted" style="margin-top:8px">Soal ditambahkan di urutan akhir. Soal yang sudah ada di ujian itu dilewati.</p>', foot: '<button class="btn btn-ghost" data-act="modal-close">Batal</button><button class="btn btn-pri" data-act="bk-keujian-ok">Masukkan</button>' });
+  }),
+  'bk-keujian-ok': el => run(el, async () => {
+    const urut = cache.bk.data.questions.filter(x => SEL.bk.has(x.id)).map(x => x.id), id = val('bu-x'); let a = 0, s = 0;
+    for (let i = 0; i < urut.length; i += 500) { const d = await api('bankPick', { idUjian: id, ids: urut.slice(i, i + 500) }); a += d.added; s += d.skipped; }
+    bust('ql:'); bust('xlist'); bust('pub'); SEL.bk.clear();
+    const d = await api('bankList', {}); cache.bk = { data: d, t: Date.now() }; closeModal(); if (S.route === 'a-bank') paintBank();
+    toast(a + ' soal dimasukkan ke ujian.' + (s ? ' ' + s + ' dilewati karena sudah ada.' : ''), 'success');
+  })
+};
 function aBankQ() {
   adminFrame('a-bank', 'Editor Bank Soal');
   if (!cache.bk) adminBody(skel(1, 60) + skel(1, 400));
@@ -2506,7 +2617,7 @@ function aBankQ() {
     QE.bank = true; QE.exam = { id: '__bank', judul: 'Bank Soal' }; QE.qs = d.questions; QE.wl = d.wacana || [];
     let wcAct = '';
     if (first) {
-      QE.cur = S.params.id ? Math.max(0, QE.qs.findIndex(q => q.id === S.params.id)) : -1; QE.dirty = false;
+      QE.cur = S.params.id ? Math.max(0, QE.qs.findIndex(q => q.id === S.params.id)) : -1; QE.dirty = false; QE.navK = QE.cur >= 0 ? katKey(QE.qs[QE.cur]) : (S.params.kat || '');
       QE.stickyWid = S.params.wc || ''; QE.wcFromList = !!S.params.wc; wcAct = S.params.wcEdit ? 'edit' : (S.params.wcNew ? 'new' : '');
     }
     if (QE.cur >= QE.qs.length) QE.cur = QE.qs.length - 1;
@@ -3048,7 +3159,7 @@ const ACT = {
   'bp-more': () => { BP.n += 40; paintPick(); },
   'bp-add': el => run(el, bankPickAdd),
   'bk-page': el => { const p = num(el.dataset.p); if (p < 1) return; KB.page = p; paintBank(); const t = $('#bk-tbl'); if (t) t.scrollIntoView({ block: 'start', behavior: 'smooth' }); },
-  'bk-sel-all': () => { bankPage().list.forEach(x => SEL.bk.add(x.id)); adminBody(bankShell(cache.bk.data.questions)); paintBank(); },
+  'bk-sel-all': () => { bankPage().list.forEach(x => SEL.bk.add(x.id)); paintBank(); },
   'bk-del': el => { const x = cache.bk.data.questions.find(q => q.id === el.dataset.id); return bankDelete({ id: el.dataset.id }, 'Hapus soal ini dari Bank Soal? Salinannya di paket ujian tidak ikut terhapus.' + (x && x.dipakai ? ' Soal ini dipakai di ' + x.dipakai + ' paket.' : ''), 'Hapus soal'); },
   'bk-del-sel': () => bankDelete({ ids: Array.from(SEL.bk) }, 'Hapus ' + SEL.bk.size + ' soal terpilih dari Bank Soal? Salinannya di paket ujian tidak ikut terhapus.', 'Hapus terpilih'),
   'bk-del-all': () => bankDelete({ all: true }, 'Hapus SELURUH soal di Bank Soal (' + cache.bk.data.questions.length + ' soal)? Soal yang sudah ada di paket ujian tidak ikut terhapus.', 'Hapus semua'),
@@ -3115,7 +3226,7 @@ const ACT = {
     if (!(await confirmBox('Hapus kode ' + el.dataset.k + '?', 'Hapus kode', true))) return;
     await api('codeDelete', { kode: el.dataset.k }); await refreshCodes(); toast('Kode dihapus.', 'success');
   }),
-  sel: el => { const set = SEL[el.dataset.g], id = el.dataset.id; if (set.has(id)) set.delete(id); else set.add(id); if (el.dataset.g === 'ex') adminBody(examsAdminHtml(cache.xlist.data)); else if (el.dataset.g === 'st') { adminBody(studentsShell(cache.slist.data)); paintStudents(); } else if (el.dataset.g === 'kp') { adminBody(cardShell()); paintCards(); } else if (el.dataset.g === 'bk') { adminBody(bankShell(cache.bk.data.questions)); paintBank(); } else paintPay(); },
+  sel: el => { const set = SEL[el.dataset.g], id = el.dataset.id; if (set.has(id)) set.delete(id); else set.add(id); if (el.dataset.g === 'ex') adminBody(examsAdminHtml(cache.xlist.data)); else if (el.dataset.g === 'st') { adminBody(studentsShell(cache.slist.data)); paintStudents(); } else if (el.dataset.g === 'kp') { adminBody(cardShell()); paintCards(); } else if (el.dataset.g === 'bk') paintBank(); else paintPay(); },
   'kp-view': el => run(el, async () => { await needCfg(); const st = cache.slist.data.find(x => x.id === el.dataset.id); if (!st) return; openModal({ title: 'Kartu pembayaran les (kosong)', wide: true, body: kpHtml(st, KP.y), foot: '<button class="btn btn-ghost" data-act="modal-close">Tutup</button><button class="btn btn-pri" data-act="kp-print" data-id="' + esc(st.id) + '">' + ico('print', 'sm') + 'Cetak / Simpan PDF</button>' }); }),
   'kp-pay': el => run(el, async () => { await needCfg(); kpPayModal(el.dataset.id); }),
   'kp-pay-print': () => { const ns = $$('#modal .kpm:checked').map(x => num(x.dataset.n)); if (!ns.length) { toast('Pilih minimal satu bulan.', 'error'); return; } kpPrint([val('kpm-id')], ns); },
@@ -3125,7 +3236,7 @@ const ACT = {
   'sel-all': el => {
     const g = el.dataset.g, set = SEL[g];
     if (g === 'ex') { const ids = cache.xlist.data.map(e => e.id); if (ids.every(i => set.has(i))) set.clear(); else ids.forEach(i => set.add(i)); adminBody(examsAdminHtml(cache.xlist.data)); }
-    else if (g === 'bk') { const ids = bankPage().shown.map(x => x.id); if (ids.every(i => set.has(i))) ids.forEach(i => set.delete(i)); else ids.forEach(i => set.add(i)); adminBody(bankShell(cache.bk.data.questions)); paintBank(); }
+    else if (g === 'bk') { const ids = bankPage().shown.map(x => x.id); if (ids.every(i => set.has(i))) ids.forEach(i => set.delete(i)); else ids.forEach(i => set.add(i)); paintBank(); }
     else if (g === 'kp') { const ids = kpList().map(x => x.id); if (ids.every(i => set.has(i))) ids.forEach(i => set.delete(i)); else ids.forEach(i => set.add(i)); adminBody(cardShell()); paintCards(); }
     else if (g === 'st') { const ids = stuList().map(s => s.id); if (ids.every(i => set.has(i))) ids.forEach(i => set.delete(i)); else ids.forEach(i => set.add(i)); adminBody(studentsShell(cache.slist.data)); paintStudents(); }
     else { const ids = $$('[data-act="sel"][data-g="cd"]').map(x => x.dataset.id); if (ids.every(i => set.has(i))) ids.forEach(i => set.delete(i)); else ids.forEach(i => set.add(i)); paintPay(); }
@@ -3225,7 +3336,7 @@ const ACT = {
   'eq-mv': el => eqMove(el.dataset.k, num(el.dataset.i), num(el.dataset.d)),
   /* wacana */
   'bk-tab': el => { KB.tab = el.dataset.t; if (cache.bk) { adminBody(bankShell(cache.bk.data.questions)); paintBank(); } },
-  'wc-show': el => { KB.tab = 'soal'; KB.w = el.dataset.id; KB.page = 1; adminBody(bankShell(cache.bk.data.questions)); paintBank(); },
+  'wc-show': el => { Object.assign(KB, { tab: 'soal', q: '', j: '', t: '', k: '', u: '', w: el.dataset.id, page: 1 }); adminBody(bankShell(cache.bk.data.questions)); paintBank(); },
   'wc-add': () => go('a-bq', { id: '', wcNew: '1' }),
   'wc-addq': el => go('a-bq', { id: '', wc: el.dataset.id }),
   'wc-open': el => go('a-bq', { id: el.dataset.q || '', wc: el.dataset.id, wcEdit: '1' }),
@@ -3370,6 +3481,7 @@ document.addEventListener('input', ev => {
   else if (id === 'sf-q') { SF.q = t.value; stuPaint(); }
   else if (id === 'bf-q') { BF.q = t.value; billPaint(); }
   else if (id === 'kp-q') { KP.q = t.value; kpPaintD(); }
+  else if (id === 'bk-kq') bankKatCari(t);
   else if (id === 'bk-q') { KB.q = t.value; KB.page = 1; bkPaintD(); }
   else if (id === 'bp-q') { BP.q = t.value; BP.n = 40; bpPaintD(); }
   else if (id === 'redeem-code') { const p = t.selectionStart; t.value = t.value.toUpperCase(); try { t.setSelectionRange(p, p); } catch (e) { /* abaikan */ } }
@@ -3400,7 +3512,8 @@ document.addEventListener('change', ev => {
   else if (id === 'rs-tm' || id === 'bp-tm') trfSync();
   else if (/^qe-(teks|pemb|o[A-E]|wc-isi)$/.test(id)) resolveImgField(t);
   else if (id === 'kp-y') { KP.y = t.value; }
-  else if (/^bk-[jtkw]$/.test(id)) { KB[id.slice(3)] = t.value; KB.page = 1; paintBank(); }
+  else if (/^bk-[tuws]$/.test(id)) { KB[id.slice(3)] = t.value; KB.page = 1; paintBank(); }
+  else if (id === 'qe-nk') { QE.navK = t.value; paintQE(); }
   else if (id === 'bk-pp') { KB.pp = [10, 15, 20, 30].indexOf(num(t.value)) > -1 ? num(t.value) : 10; KB.page = 1; ls.set('pf_kb_pp', String(KB.pp)); paintBank(); }
   else if (/^bp-[jtkw]$/.test(id)) { BP[id.slice(3)] = t.value; BP.n = 40; paintPick(); }
   else if (id === 'xf-k' || id === 'xf-a') { (S.xf || (S.xf = {}))[id === 'xf-k' ? 'kelas' : 'akses'] = t.value; if (cache.xlist) adminBody(examsAdminHtml(cache.xlist.data)); }
@@ -3504,7 +3617,7 @@ async function boot() {
    Berkas .xlsx dibaca di browser: teks, rumus LaTeX, pangkat/indeks, dan gambar yang ditempel di sel.
    Tidak ada yang tersimpan sebelum admin menekan tombol Impor di layar pemeriksaan.
    ===================================================================== */
-const IMP_TPL = 'template/Template-Bank-Soal.xlsx?v=202612252300';
+const IMP_TPL = 'template/Template-Bank-Soal.xlsx?v=202612262200';
 const IMP_LIB = 'js/vendor/fflate.min.js?v=0.8.4';
 const IMP_MAX = 300, IMP_KIRIM = 20;
 const IMP = { rows: [], wacana: {}, warn: [], file: '', ujian: '', dup: false, busy: false, selesai: 0 };
@@ -3853,9 +3966,9 @@ async function impSelesai(total, ujian) {
     const d = await api('questionList', { idUjian: ujian }); cache['ql:' + ujian] = { data: d };
     QE.qs = d.questions; QE.wl = d.wacana || []; QE.dirty = false; adminBody(examQShell()); return;
   }
-  if (S.route === 'a-bank' || S.route === 'a-bq') { Object.assign(KB, { q: '', j: '', t: '', k: '', w: '', tab: 'soal', page: 99999 }); go('a-bank'); }
+  if (S.route === 'a-bank' || S.route === 'a-bq') { Object.assign(KB, { q: '', j: '', t: '', k: '', w: '', u: '', s: '', tab: 'soal', page: 99999 }); go('a-bank'); }
 }
-Object.assign(ACT, {
+Object.assign(ACT, BANK_ACT, {
   'imp-open': () => impBuka(),
   'imp-ulang': () => { if (!IMP.busy) impAwal(); },
   'imp-pilih': el => { const i = document.createElement('input'); i.type = 'file'; i.accept = '.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'; i.onchange = () => run(el, () => impBaca(i.files[0])); i.click(); },
