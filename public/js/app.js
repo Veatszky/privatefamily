@@ -622,14 +622,8 @@ function paketSection() {
   if (!l.length) return '';
   return '<div class="mt-l"><h3 style="font-size:20px;font-weight:800">Paket Bundling</h3><p class="sm muted">Beli beberapa simulasi sekaligus dengan harga lebih hemat. Satu kode akses membuka semua ujian di dalam paket, dan <b>pembahasan soal sudah termasuk</b> tanpa bayar lagi.</p></div><div class="grid g3 mt">' + l.map(paketCard).join('') + '</div>' + (semua.length > 3 ? '<div class="tc mt"><button class="btn btn-sec s" data-act="cat-tab" data-t="paket">Lihat semua ' + semua.length + ' paket ' + ico('arrow_forward', 'sm') + '</button></div>' : '');
 }
-/** Hasil ujian terakhir peserta umum (tersimpan di perangkat ini) supaya halaman hasil bisa dibuka lagi. */
-function lastResBtn() {
-  const r = ls.getJ('pf_last_res', null);
-  if (!r || !r.sid) return '';
-  return '<button type="button" class="btn btn-ghost s" style="margin-top:6px" data-act="open-last-res">' + ico('history', 'sm') + 'Buka hasil ujian terakhir: ' + esc(r.judul || '') + '</button>';
-}
 function redeemBar() {
-  return '<div class="glass redeem mt">' + tile('confirmation_number', 'blue') + '<div class="grow" style="min-width:220px"><b style="font-size:16px">Punya kode redeem?</b><p class="sm muted">Masukkan kode untuk <b>mulai ujian berbayar</b>. Kode yang sudah dipakai, <b>kode pembahasan</b>, dan kode paket juga bisa dimasukkan di sini untuk membuka kembali hasil dan pembahasan.</p>' + lastResBtn() + '</div>' +
+  return '<div class="glass redeem mt">' + tile('confirmation_number', 'blue') + '<div class="grow" style="min-width:220px"><b style="font-size:16px">Punya kode redeem?</b><p class="sm muted">Masukkan kode untuk <b>mulai ujian berbayar</b>. Kode yang sudah dipakai, <b>kode pembahasan</b>, dan kode paket juga bisa dimasukkan di sini untuk membuka kembali hasil dan pembahasan.</p></div>' +
     '<div class="f"><input class="inp" id="redeem-code" name="kode-akses" placeholder="PF-XXXX-XXXX" maxlength="30" autocomplete="off" data-enter="redeem" style="flex:1;min-width:160px;text-transform:uppercase"><button class="btn btn-pri" data-act="redeem">Gunakan kode ' + ico('arrow_forward', 'sm') + '</button></div></div>';
 }
 
@@ -719,7 +713,6 @@ function redeemFlow(code) {
 }
 /** Jalan pintas di menu atas: masukkan kode pembahasan lalu buka hasil ujian. */
 function pbModal() {
-  const last = ls.getJ('pf_last_res');
   openModal({
     title: 'Buka hasil ujian & pembahasan',
     body: '<p class="sm muted" style="margin-bottom:12px">Masukkan kode redeem Anda. Ujian tidak perlu diulang.</p>' +
@@ -728,8 +721,7 @@ function pbModal() {
       '<li>' + ico('lock_open', 'sm') + '<span><b>Kode pembahasan</b> (dari pembelian pembahasan): membuka hasil dan pembahasan.</span></li>' +
       '<li>' + ico('confirmation_number', 'sm') + '<span><b>Kode akses ujian</b> yang sudah dipakai: membuka hasil. Jika pembahasan belum dibeli, Anda bisa membelinya langsung.</span></li>' +
       '<li>' + ico('inventory_2', 'sm') + '<span><b>Kode paket bundling</b>: pembahasan sudah termasuk di paket, tanpa bayar lagi.</span></li></ul></div>' +
-      '<p class="xs muted" style="margin-top:10px">Sudah membeli pembahasan tetapi belum punya kodenya? Ambil di <a href="javascript:void(0)" data-act="check-pay-x" style="color:var(--pri);font-weight:700">Cek status pembayaran</a>.</p>' +
-      (last && last.sid ? '<div class="note" style="margin-top:12px">' + ico('history') + '<span>Hasil terakhir di perangkat ini: <b>' + esc(last.judul || '') + '</b>.</span></div><button class="btn btn-sec block" style="margin-top:8px" data-act="open-last-res">' + ico('history', 'sm') + 'Buka hasil terakhir</button>' : ''),
+      '<p class="xs muted" style="margin-top:10px">Sudah membeli pembahasan tetapi belum punya kodenya? Ambil di <a href="javascript:void(0)" data-act="check-pay-x" style="color:var(--pri);font-weight:700">Cek status pembayaran</a>.</p>',
     foot: '<button class="btn btn-ghost" data-act="modal-close">Tutup</button><button class="btn btn-pri" data-act="pbm-go">' + ico('lock_open', 'sm') + 'Buka</button>'
   });
 }
@@ -914,7 +906,7 @@ function loadJs(src) {
   });
   return _JS[src];
 }
-const LIB_QR = 'js/vendor/qrcode.min.js?v=202612262359', LIB_JSQR = 'js/vendor/jsQR.min.js?v=202612262359';
+const LIB_QR = 'js/vendor/qrcode.min.js?v=202612270045', LIB_JSQR = 'js/vendor/jsQR.min.js?v=202612270045';
 const QIMG = {}; /* gambar QR terakhir per form: { data, nominal, nama } */
 const QSEQ = {};
 const QPEND = {}; /* nominal + teks QRIS per form yang QR-nya digambar saat dibuka */
@@ -1461,7 +1453,6 @@ async function finishExam(auto) {
     const res = await api('finishExam', { sid: C.sid, answers: C.ans}, { anon: C.anon });
     ls.del('pf_active'); ls.del('pf_ans_' + C.sid); ls.del('pf_mk_' + C.sid);
     S.result = res; S.backTo = null; C = null; closeModal(); go('result');
-    if (!S.user) ls.setJ('pf_last_res', { sid: res.sid, judul: res.judul, ts: Date.now() });
     setTimeout(() => pbPrompt(res), 450);
   } catch (e) {
     C.finishing = false; toast(e.message, 'error');
@@ -2405,11 +2396,13 @@ function paintPay() {
     : code ? empty('confirmation_number', 'Belum ada kode', 'Klik "Buat Kode" untuk membuat kode redeem.') : empty('payments', 'Belum ada pembayaran', 'Pembayaran peserta umum akan tampil di sini.');
   $('#py-bar').innerHTML = n ? '<div class="bk-bar" role="toolbar" aria-label="Aksi ' + nm + ' terpilih"><div class="row gap-s"><button class="icon-btn" data-act="py-batal" aria-label="Batalkan pilihan" title="Batalkan pilihan">' + ico('close') + '</button><b>' + n + ' ' + nm + ' dipilih</b></div><div class="row gap-s ux-bb">' + (code ? '<button class="btn btn-sec s" data-act="copy" data-t="' + esc(Array.from(set).join('\n')) + '">' + ico('content_copy', 'sm') + 'Salin kode</button>' : '') + '<button class="btn btn-danger s" data-act="' + (code ? 'code-del-sel' : 'pay-del-sel') + '">' + ico('delete', 'sm') + 'Hapus ' + n + ' ' + nm + '</button></div></div>' : '';
 }
+/** Pembelian pembahasan yang sudah disetujui: kodenya dipakai berulang kali, jadi statusnya tetap "tersedia". */
+const pyPemb = p => p.status === 'disetujui' && / \(pembahasan saja\)$/.test(p.judul);
 /** Hapus pembayaran yang dicentang. Server lama (sebelum 2.13.0) menghapus satu per satu. */
 async function payDelSel() {
   const l = pyAll().filter(p => SEL.py.has(p.id)); if (!l.length) return;
-  const tg = l.filter(p => p.status === 'menunggu').length, bebas = l.filter(p => p.kode && cdAll().some(c => c.kode === p.kode && c.status === 'tersedia')).length;
-  if (!(await confirmBox('Hapus <b>' + l.length + '</b> data pembayaran beserta foto buktinya?' + (tg ? '<br><br><b>' + tg + ' di antaranya masih menunggu</b> dan belum Anda periksa.' : '') + (bebas ? '<br><br><b>' + bebas + ' kode yang belum dipakai ikut terhapus</b>, jadi pembelinya tidak bisa lagi memakai kode itu.' : '') + '<br><br>Tindakan ini tidak dapat dibatalkan.', 'Hapus ' + l.length + ' pembayaran', true, 'Hapus pembayaran terpilih?'))) return;
+  const tg = l.filter(p => p.status === 'menunggu').length, pb = l.filter(pyPemb).length, bebas = l.filter(p => !pyPemb(p) && p.kode && cdAll().some(c => c.kode === p.kode && c.status === 'tersedia')).length;
+  if (!(await confirmBox('Hapus <b>' + l.length + '</b> data pembayaran beserta foto buktinya?' + (tg ? '<br><br><b>' + tg + ' di antaranya masih menunggu</b> dan belum Anda periksa.' : '') + (bebas ? '<br><br><b>' + bebas + ' kode yang belum dipakai ikut terhapus</b>, jadi pembelinya tidak bisa lagi memakai kode itu.' : '') + (pb ? '<br><br><b>' + pb + ' pembelian pembahasan ikut terhapus beserta kodenya</b>. Pembelinya bisa kehilangan akses ke pembahasan yang sudah dibayar.' : '') + '<br><br>Tindakan ini tidak dapat dibatalkan.', 'Hapus ' + l.length + ' pembayaran', true, 'Hapus pembayaran terpilih?'))) return;
   const ids = l.map(p => p.id); let n = 0;
   try {
     while (ids.length) {
@@ -3285,7 +3278,6 @@ const ACT = {
   'pb-open': el => run(el, () => openResultSid(el.dataset.sid)),
   'pbx-buy': () => { const d = PBX; if (!d || !d.beli) return; const b = d.beli; closeModal(); buyModal(b.idUjian, { kode: b.kode, wa: b.wa, nama: b.nama }, { idUjian: b.idUjian, judul: b.judul, hargaPembahasan: b.harga }); },
   'bundle-pb': el => run(el, () => pembOpen(el.dataset.code)),
-  'open-last-res': el => run(el, async () => { const r = ls.getJ('pf_last_res', null); if (r && r.sid) await openResultSid(r.sid); }),
   'pb-kode-go': el => run(el, () => { const k = val('pb-kode').trim().toUpperCase(); if (!k) { toast('Masukkan kode redeem.', 'error'); return Promise.resolve(); } return pembOpen(k); }),
   'pb-refresh': el => run(el, async () => { const r = await api('getResult', { sid: S.result.sid }, { anon: true }); S.result = r; go('result'); toast(r.pembahasan === 'ada' ? 'Pembahasan terbuka.' : 'Pembayaran belum diverifikasi admin.', r.pembahasan === 'ada' ? 'success' : 'info'); }),
   'to-review': () => { const r = $('#rv'); if (r) r.scrollIntoView({ behavior: 'smooth', block: 'start' }); },
@@ -3413,7 +3405,7 @@ const ACT = {
   'py-f': el => { PY.f = el.dataset.f; PY.ppage = 1; SEL.py.clear(); paintPay(); },
   'pay-approve': el => run(el, async () => { if (await confirmBox('Setujui pembayaran ini dan buat kode redeem?', 'Setujui', false, 'Verifikasi pembayaran')) await approvePay(el.dataset.id, el); }),
   'pay-reject': el => rejectModal(el.dataset.id),
-  'pay-del': el => run(null, () => del('Hapus data pembayaran ini? Foto bukti transfer di Google Drive ikut terhapus. Kode redeem yang belum dipakai dari pembayaran ini juga dihapus.', 'Hapus pembayaran', 'paymentDelete', el.dataset.id, () => { bust('plist'); bust('clist'); bust('adash'); aPay(); })),
+  'pay-del': el => run(null, () => del('Hapus data pembayaran ini? Foto bukti transfer di Google Drive ikut terhapus. Kode redeem yang belum dipakai dari pembayaran ini juga dihapus.' + (pyAll().some(p => p.id === el.dataset.id && pyPemb(p)) ? ' <b>Ini pembelian pembahasan:</b> kodenya ikut terhapus dan pembelinya bisa kehilangan akses ke pembahasan yang sudah dibayar.' : ''), 'Hapus pembayaran', 'paymentDelete', el.dataset.id, () => { bust('plist'); bust('clist'); bust('adash'); aPay(); })),
   'kota-save': el => run(el, async () => { const v = val('ac-kota').trim(); await api('configSave', { values: { KOTA: v } }); if (cache.cfg && cache.cfg.data) cache.cfg.data.KOTA = v; toast('Kota tersimpan.', 'success'); }),
   'sig-pick': el => sigPick(el.dataset.k),
   'sig-del': el => run(el, async () => { await api('signatureSave', { kind: el.dataset.k, hapus: true }); await sigRefresh(); toast('Gambar dihapus.', 'success'); }),
@@ -3798,7 +3790,7 @@ async function boot() {
   if (PVM) { const t = ls.get('pf_theme'); applyTheme(t || 'light'); $('#loadbar').classList.remove('on'); bootPreview(); return; }
   warmServer();
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { /* abaikan */ });
-  ['pf_nama', 'pf_wa', 'pf_pay'].forEach(k => ls.del(k)); /* hapus riwayat isian lama */
+  ['pf_nama', 'pf_wa', 'pf_pay', 'pf_last_res'].forEach(k => ls.del(k)); /* hapus riwayat isian lama */
   const saved = ls.get('pf_theme');
   applyTheme(saved || (window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
   $('#loadbar').classList.remove('on');
@@ -3830,7 +3822,7 @@ async function boot() {
    Berkas .xlsx dibaca di browser: teks, rumus LaTeX, pangkat/indeks, dan gambar yang ditempel di sel.
    Tidak ada yang tersimpan sebelum admin menekan tombol Impor di layar pemeriksaan.
    ===================================================================== */
-const IMP_TPL = 'template/Template-Bank-Soal.xlsx?v=202612262359';
+const IMP_TPL = 'template/Template-Bank-Soal.xlsx?v=202612270045';
 const IMP_LIB = 'js/vendor/fflate.min.js?v=0.8.4';
 const IMP_MAX = 300, IMP_KIRIM = 20;
 const IMP = { rows: [], wacana: {}, warn: [], file: '', ujian: '', dup: false, busy: false, selesai: 0 };

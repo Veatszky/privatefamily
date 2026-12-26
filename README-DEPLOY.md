@@ -164,3 +164,8 @@ Urutan pasang: `backupDatabase`, ganti `Kode.gs`, Deploy > Manage deployments > 
 - **Verifikasi Pembayaran**: centang satu, satu halaman, atau semua pembayaran, lalu hapus sekaligus. Foto bukti dan kode yang belum dipakai ikut terhapus, voucher dari pembayaran yang belum disetujui dikembalikan. Kode yang sudah dipakai tetap ada.
 - Pembayaran dan kode bisa dicari dan disaring menurut status atau ujian. Yang menunggu tampil paling atas.
 - **Kode Redeem**: kode yang dicentang bisa disalin atau dihapus sekaligus. "Hapus semua kode" diganti "Pilih semua", lalu Hapus.
+
+## Pembaruan 2.13.1: hasil ujian tidak lagi diingat perangkat
+
+Cukup push folder `public` (versi berkas 202612270045). `Kode.gs` sama dengan 2.13.0. Tombol "Buka hasil ujian terakhir" dihapus, dan catatan hasil yang tersimpan di perangkat peserta dibersihkan. Untuk melihat hasil lagi, peserta memasukkan kodenya di kolom kode redeem atau menu Buka Pembahasan.
+Peringatan hapus pembayaran kini menyebut pembelian pembahasan yang ikut terhapus.
