@@ -14,7 +14,7 @@
 const TZ = 'Asia/Jakarta';
 const SESSION_TTL = 21600; // 6 jam (cache progres ujian)
 const TOKEN_TTL_MS = 12 * 3600 * 1000; // masa berlaku token login
-const APP_VERSION = '2.11.0';
+const APP_VERSION = '2.13.0';
 const PUB_CACHE_KEY = 'pf_pub_v1';
 const JENJANG = ['SD', 'SMP', 'SMA', 'SMK'];
 const JENJANG_BANK = ['SD', 'SMP', 'SMA', 'SMK', '4 SD', '5 SD', '6 SD', '7 SMP', '8 SMP', '9 SMP', '10 SMA', '11 SMA', '12 SMA', '10 SMK', '11 SMK', '12 SMK'];
@@ -668,23 +668,30 @@ function trashUnreferenced_(candidates) {
   return n;
 }
 
+/** Hapus satu pembayaran (p.id) atau beberapa sekaligus (p.ids, maksimal 100 per panggilan). */
 function paymentDelete_(p) {
   return withLock_(function () {
     const t = readTable_('Pembayaran_Ujian');
-    const x = byId_(t, p.id);
-    if (x.kode) {
+    const banyak = Array.isArray(p.ids), want = {};
+    if (banyak) p.ids.slice(0, 100).forEach(function (i) { want[String(i)] = true; });
+    const hit = banyak ? t.rows.filter(function (r) { return want[String(r.id)]; }) : [byId_(t, p.id)];
+    const kode = {}, hitId = {};
+    hit.forEach(function (x) { hitId[String(x.id)] = x; if (x.kode) kode[String(x.kode)] = true; });
+    const turun = function (rows) { return rows.map(function (r) { return r._row; }).sort(function (a, b) { return b - a; }); };
+    if (Object.keys(kode).length) {
       const kt = readTable_('Kode_Redeem');
-      const k = kt.rows.find(function (r) { return String(r.kode) === String(x.kode) && r.status === 'tersedia'; });
-      if (k) delRow_(kt, k._row);
+      turun(kt.rows.filter(function (r) { return kode[String(r.kode)] && r.status === 'tersedia'; })).forEach(function (n) { delRow_(kt, n); });
     }
-    delRow_(t, x._row);
-    if (x.voucher && x.status !== 'disetujui') {
+    turun(hit).forEach(function (n) { delRow_(t, n); });
+    if (hit.some(function (x) { return x.voucher && x.status !== 'disetujui'; })) {
       const vt = readTable_('Voucher');
-      const v = vt.rows.find(function (r) { return String(r.kode) === String(x.voucher) && String(r.idPembayaran) === String(x.id); });
-      if (v) updateRow_(vt, v, { status: 'tersedia', idPembayaran: '', dipakaiOleh: '', tglPakai: '' });
+      vt.rows.forEach(function (v) {
+        const x = hitId[String(v.idPembayaran)];
+        if (x && x.status !== 'disetujui' && String(x.voucher) === String(v.kode)) updateRow_(vt, v, { status: 'tersedia', idPembayaran: '', dipakaiOleh: '', tglPakai: '' });
+      });
     }
-    trashUnreferenced_(driveIdsIn_([x.buktiUrl]));
-    return true;
+    trashUnreferenced_(driveIdsIn_(hit.map(function (x) { return x.buktiUrl; })));
+    return banyak ? { deleted: hit.length } : true;
   });
 }
 

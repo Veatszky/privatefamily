@@ -914,7 +914,7 @@ function loadJs(src) {
   });
   return _JS[src];
 }
-const LIB_QR = 'js/vendor/qrcode.min.js?v=202612262300', LIB_JSQR = 'js/vendor/jsQR.min.js?v=202612262300';
+const LIB_QR = 'js/vendor/qrcode.min.js?v=202612262359', LIB_JSQR = 'js/vendor/jsQR.min.js?v=202612262359';
 const QIMG = {}; /* gambar QR terakhir per form: { data, nominal, nama } */
 const QSEQ = {};
 const QPEND = {}; /* nominal + teks QRIS per form yang QR-nya digambar saat dibuka */
@@ -1860,7 +1860,7 @@ function aExams() {
   swr('xlist', 'examList', {}, d => { if (!cache.xlist) cache.xlist = { data: d }; draw(); }).then(draw).catch(loadErr('retry-exams-a'));
   swr('pklist', 'paketList', {}, () => draw()).then(draw).catch(() => {});
 }
-const SEL = { ex: new Set(), cd: new Set(), st: new Set() };
+const SEL = { ex: new Set(), cd: new Set(), st: new Set(), py: new Set() };
 const chk = (g, id, on) => '<input type="checkbox" class="chk" data-act="sel" data-g="' + g + '" data-id="' + esc(id) + '"' + (on ? ' checked' : '') + ' aria-label="Pilih">';
 /** Rincian harga satu ujian untuk admin: akses soal, pembahasan, dan total bila pembeli mengambil keduanya. */
 function hargaUjianHtml(e) {
@@ -2290,7 +2290,7 @@ function insertTable() {
 }
 
 /* ---------- PEMBAYARAN & KODE ---------- */
-const PY = { tab: 'pay', f: 'all', cf: 'all', page: 1, size: 15 };
+const PY = { tab: 'pay', f: 'all', q: '', u: '', s: '', ppage: 1, cf: 'all', cq: '', cu: '', page: 1, size: 15 };
 /* ---------- VOUCHER ---------- */
 const VC = { f: 'all', n: 30 };
 function aVoucher() {
@@ -2328,16 +2328,64 @@ async function voucherCreate() {
   openModal({ title: d.kode.length + ' voucher dibuat', body: '<div class="note" style="margin-bottom:12px">' + ico('sell') + '<span>Nominal ' + rp(nom) + ' per kode. Salin dan bagikan ke peserta.</span></div><pre style="background:var(--tint2);padding:14px;border-radius:12px;font-weight:800;max-height:240px;overflow:auto">' + esc(txt) + '</pre>', foot: '<button class="btn btn-sec" data-act="copy" data-t="' + esc(txt) + '">' + ico('content_copy', 'sm') + 'Salin semua</button><button class="btn btn-pri" data-act="modal-close">Selesai</button>' });
   aVoucher();
 }
+/* Pembayaran & Kode: daftar pembayaran dan kode memakai pola yang sama (saring, cari, centang, hapus sekaligus). */
+const PY_ST = [['all', 'Semua'], ['menunggu', 'Menunggu'], ['disetujui', 'Disetujui'], ['ditolak', 'Ditolak']];
+const CD_ST = [['all', 'Semua'], ['tersedia', 'Tersedia'], ['terpakai', 'Terpakai']];
 function aPay() {
   adminFrame('a-pay', 'Pembayaran & Kode');
   if (!cache.plist) adminBody(skel(1, 60) + skel(4, 64));
-  const draw = () => { if (S.route === 'a-pay' && !(PY.tab === 'metode' && $('#pm-set'))) { adminBody(payShell()); paintPay(); } };
-  Promise.all([swr('plist', 'paymentsList', {}, draw), swr('clist', 'codesList', {}, draw)]).then(() => { const n = cache.plist.data.filter(p => p.status === 'menunggu').length; setPending(n); }).catch(loadErr('retry-pay'));
+  const draw = () => { if (S.route === 'a-pay' && !(PY.tab === 'metode' && $('#pm-set'))) jagaFokus(['py-q', 'cd-q'], () => { adminBody(payShell()); paintPay(); }); };
+  Promise.all([swr('plist', 'paymentsList', {}, draw), swr('clist', 'codesList', {}, draw)]).then(() => { draw(); const n = cache.plist.data.filter(p => p.status === 'menunggu').length; setPending(n); }).catch(loadErr('retry-pay'));
 }
+const pyAll = () => (cache.plist && cache.plist.data) || [];
+const cdAll = () => (cache.clist && cache.clist.data) || [];
+const pyJudul = x => String(x.judul || '-').replace(/^-/, 'Ujian sudah dihapus');
 function payShell() {
-  const pend = cache.plist ? cache.plist.data.filter(p => p.status === 'menunggu').length : 0;
-  return pageHead('Pembayaran &amp; Kode Redeem', 'Verifikasi bukti transfer peserta umum dan kelola kode akses ujian.', '<button class="btn btn-pri" data-act="code-gen">' + ico('vpn_key', 'sm') + 'Buat Kode</button>') +
-    '<div class="tabs" style="margin-bottom:20px"><button class="' + (PY.tab === 'pay' ? 'on' : '') + '" data-act="py-tab" data-t="pay">' + ico('payments', 'sm') + 'Verifikasi Pembayaran' + (pend ? '<span class="cnt">' + pend + '</span>' : '') + '</button><button class="' + (PY.tab === 'code' ? 'on' : '') + '" data-act="py-tab" data-t="code">' + ico('confirmation_number', 'sm') + 'Kode Redeem</button><button class="' + (PY.tab === 'metode' ? 'on' : '') + '" data-act="py-tab" data-t="metode">' + ico('qr_code_2', 'sm') + 'Metode Pembayaran' + (qrisSiap() ? '' : '<span class="cnt" title="QRIS dinamis belum aktif">!</span>') + '</button></div><div id="py-body"></div>';
+  const all = pyAll(), kd = cdAll(), pend = all.filter(p => p.status === 'menunggu').length, ok = all.filter(p => p.status === 'disetujui'), siap = kd.filter(c => c.status === 'tersedia').length;
+  const t = (k, ic, lb, n) => '<button role="tab" aria-selected="' + (PY.tab === k) + '" class="' + (PY.tab === k ? 'on' : '') + '" data-act="py-tab" data-t="' + k + '">' + ico(ic, 'sm') + lb + n + '</button>';
+  const o = (v, l, s) => '<option value="' + esc(v) + '"' + (s === v ? ' selected' : '') + '>' + esc(l) + '</option>';
+  const uj = (l, s) => { const j = Array.from(new Set(l.map(pyJudul))).sort((a, b) => a.localeCompare(b, 'id', { numeric: true })); return o('', 'Semua ujian', s) + j.map(x => o(x, x, s)).join(''); };
+  const cari = (id, ph, v) => '<div class="search">' + ico('search') + '<input class="inp" id="' + id + '" placeholder="' + ph + '" value="' + esc(v) + '" autocomplete="off"></div>';
+  const isi = PY.tab === 'metode' ? '<div id="py-body"></div>'
+    : '<div id="py-st"></div><div class="glass pad ux-main">' + (PY.tab === 'code'
+      ? '<div class="cat-tools two">' + cari('cd-q', 'Cari kode, ujian, atau nama pemakai...', PY.cq) + '<select class="inp" id="cd-u" aria-label="Ujian">' + uj(kd, PY.cu) + '</select></div>'
+      : '<div class="cat-tools py-tools">' + cari('py-q', 'Cari nama, nomor WA, ID, atau kode...', PY.q) + '<select class="inp" id="py-u" aria-label="Ujian">' + uj(all, PY.u) + '</select><select class="inp" id="py-s" aria-label="Urutan">' + o('', 'Menunggu dulu', PY.s) + o('baru', 'Terbaru dulu', PY.s) + o('lama', 'Terlama dulu', PY.s) + o('besar', 'Nominal terbesar', PY.s) + '</select></div>') +
+      '<div id="py-body"></div></div><div id="py-bar"></div>';
+  return pageHead('Pembayaran &amp; Kode', (pend ? '<b>' + pend + '</b> pembayaran menunggu diperiksa' : 'Tidak ada pembayaran yang menunggu') + (ok.length ? ', <b>' + ok.length + '</b> disetujui senilai <b>' + rp(ok.reduce((a, p) => a + num(p.nominal), 0)) + '</b>' : '') + (siap ? ', <b>' + siap + '</b> kode siap dipakai' : '') + '.', PY.tab === 'metode' ? '' : '<button class="btn btn-pri" data-act="code-gen">' + ico('vpn_key', 'sm') + 'Buat Kode</button>') +
+    '<div class="tabs" style="margin-bottom:14px" role="tablist">' + t('pay', 'payments', 'Verifikasi Pembayaran', ' <span class="cnt">' + all.length + '</span>') + t('code', 'confirmation_number', 'Kode Redeem', ' <span class="cnt">' + kd.length + '</span>') + t('metode', 'qr_code_2', 'Metode Pembayaran', qrisSiap() ? '' : ' <span class="cnt" title="QRIS dinamis belum aktif">!</span>') + '</div>' + isi;
+}
+function pyFilter() {
+  const q = PY.q.trim().toLowerCase(), wa = q.replace(/[\s+-]/g, '').replace(/^(62|0)(?=8)/, '');
+  const l = pyAll().filter(p => (PY.f === 'all' || p.status === PY.f) && (!PY.u || pyJudul(p) === PY.u) &&
+    (!q || [p.nama, p.id, p.kode, p.trfNama, pyJudul(p)].join(' ').toLowerCase().indexOf(q) > -1 || (/^\d{4,}$/.test(wa) && String(p.wa).indexOf(wa) > -1)));
+  const baru = (a, b) => String(b.createdAt).localeCompare(String(a.createdAt));
+  return l.sort(PY.s === 'baru' ? baru : PY.s === 'lama' ? (a, b) => baru(b, a) : PY.s === 'besar' ? (a, b) => num(b.nominal) - num(a.nominal) || baru(a, b) : (a, b) => (b.status === 'menunggu') - (a.status === 'menunggu') || baru(a, b));
+}
+function cdFilter() {
+  const q = PY.cq.trim().toLowerCase();
+  return cdAll().filter(c => (PY.cf === 'all' || c.status === PY.cf) && (!PY.cu || pyJudul(c) === PY.cu) && (!q || [c.kode, c.dipakaiOleh, c.idPembayaran, pyJudul(c)].join(' ').toLowerCase().indexOf(q) > -1));
+}
+function pyPage() {
+  const code = PY.tab === 'code', list = code ? cdFilter() : pyFilter(), k = code ? 'page' : 'ppage', pages = Math.max(1, Math.ceil(list.length / PY.size));
+  PY[k] = Math.min(Math.max(1, PY[k]), pages);
+  const st = (PY[k] - 1) * PY.size; return { list: list, st: st, pages: pages, page: PY[k], shown: list.slice(st, st + PY.size) };
+}
+const salinBtn = (k, t) => '<button type="button" class="py-kd" data-act="copy" data-t="' + esc(k) + '" title="Klik untuk menyalin ' + t + '" aria-label="Salin ' + t + ' ' + esc(k) + '"><code>' + esc(k) + '</code>' + ico('content_copy', 'sm') + '</button>';
+function payRow(p) {
+  const on = SEL.py.has(p.id), id = ' data-id="' + esc(p.id) + '"', r = (a, b) => '<div><span>' + a + '</span><b>' + b + '</b></div>';
+  const wa = (t, msg) => '<a class="btn btn-sec s" target="_blank" rel="noopener" href="' + esc(waLink(p.wa, msg)) + '">' + ico('chat', 'sm') + t + '</a>';
+  return '<article class="ux-r py-r' + (on ? ' sel' : '') + '"' + id + '><label class="bk-ck">' + chk('py', p.id, on) + '</label>' +
+    (p.buktiUrl ? '<button type="button" class="ux-lv py-bk" data-act="view-proof" data-url="' + esc(p.buktiUrl) + '" data-info="' + esc(p.trf || '') + '" aria-label="Lihat bukti transfer ' + esc(p.nama) + '" title="Lihat bukti transfer">' + ico('image') + '<small>Bukti</small></button>' : '<span class="ux-lv" title="Dibayar penuh dengan voucher, tidak ada bukti transfer">' + ico('sell') + '<small>Voucher</small></span>') +
+    '<div class="ux-i"><b class="py-n">' + esc(p.nama) + '</b><div class="sm">' + esc(pyJudul(p)) + '</div><div class="ux-m"><span><a target="_blank" rel="noopener" href="' + esc(waLink(p.wa)) + '">' + esc(p.wa) + '</a></span><span>' + esc(p.id) + '</span><span>masuk ' + esc(fmtDateTime(p.createdAt)) + '</span></div>' +
+    '<div class="ux-c">' + sChip(p.status) + (p.status === 'disetujui' && p.kode ? salinBtn(p.kode, 'kode') : '') + (p.voucher ? chip('Voucher ' + p.voucher + ' −' + rp(p.potongan), 'purple') : '') + '</div>' + (p.status === 'ditolak' && p.catatan ? '<div class="xs muted">Alasan: ' + esc(p.catatan) + '</div>' : '') + '</div>' +
+    '<div class="hrg">' + r('Jumlah', rp(p.nominal)) + r(p.trfMetode === 'qris' ? 'ID transaksi' : 'Atas nama', esc(p.trfNama || '-')) + r('Transfer', p.trfTgl ? esc(fmtDate(p.trfTgl)) + (p.trfJam ? ', ' + esc(p.trfJam) : '') : '-') + '</div>' +
+    '<div class="ux-a">' + (p.status === 'menunggu' ? '<button class="btn btn-teal s" data-act="pay-approve"' + id + '>' + ico('check', 'sm') + 'Setujui</button><button class="btn btn-sec s danger-t" data-act="pay-reject"' + id + '>Tolak</button>' : p.status === 'ditolak' ? wa('Beritahu via WA', rejectMsg(p.nama, p.judul, p.id, p.catatan)) : p.kode ? wa('Kirim kode', codeMsg(p.nama, p.judul, p.kode)) : '') +
+    '<button class="icon-btn danger" data-act="pay-del"' + id + ' aria-label="Hapus pembayaran ' + esc(p.nama) + '" title="Hapus pembayaran">' + ico('delete') + '</button></div></article>';
+}
+function codeRow(c) {
+  const on = SEL.cd.has(c.kode);
+  return '<article class="ux-r cd-r' + (on ? ' sel' : '') + '"><label class="bk-ck">' + chk('cd', c.kode, on) + '</label><div class="ux-i">' + salinBtn(c.kode, 'kode') + '<div class="sm">' + esc(pyJudul(c)) + '</div><div class="ux-m">' + [c.dipakaiOleh ? 'dipakai ' + esc(c.dipakaiOleh) : '', c.tglPakai ? esc(fmtDateTime(c.tglPakai)) : '', c.idPembayaran ? 'dari ' + esc(c.idPembayaran) : 'dibuat manual'].filter(Boolean).map(x => '<span>' + x + '</span>').join('') + '</div></div>' +
+    sChip(c.status) + '<button class="icon-btn danger" data-act="code-del" data-k="' + esc(c.kode) + '" aria-label="Hapus kode ' + esc(c.kode) + '" title="Hapus kode">' + ico('delete') + '</button></article>';
 }
 function paintPay() {
   const b = $('#py-body'); if (!b) return;
@@ -2345,28 +2393,39 @@ function paintPay() {
     if (!cache.cfg) swr('cfg', 'configGet', {}, () => { if (S.route === 'a-pay' && PY.tab === 'metode') paintPay(); }).catch(loadErr('retry-pay'));
     b.innerHTML = metodeHtml(); return;
   }
-  if (PY.tab === 'code') {
-    const all = (cache.clist && cache.clist.data) || [];
-    const list = all.filter(c => PY.cf === 'all' || c.status === PY.cf);
-    const cnt = s => all.filter(c => s === 'all' || c.status === s).length;
-    const pages = Math.max(1, Math.ceil(list.length / PY.size));
-    PY.page = Math.min(Math.max(1, PY.page), pages);
-    const rows = list.slice((PY.page - 1) * PY.size, PY.page * PY.size);
-    const used = cnt('terpakai');
-    const bar = '<div class="row between wrapf" style="margin-bottom:14px;gap:10px"><div class="row gap-s wrapf">' + [['all', 'Semua'], ['tersedia', 'Tersedia'], ['terpakai', 'Terpakai']].map(c => '<button class="btn s ' + (PY.cf === c[0] ? 'btn-pri' : 'btn-sec') + '" data-act="cd-f" data-f="' + c[0] + '">' + c[1] + ' (' + cnt(c[0]) + ')</button>').join('') + '</div>' +
-      '<div class="row gap-s wrapf">' + (SEL.cd.size ? '<button class="btn btn-danger s" data-act="code-del-sel">' + ico('delete', 'sm') + 'Hapus terpilih (' + SEL.cd.size + ')</button>' : '') + (used ? '<button class="btn btn-sec s" style="color:var(--r-tx)" data-act="code-del-used">' + ico('delete_sweep', 'sm') + 'Hapus terpakai (' + used + ')</button>' : '') + (cnt('all') ? '<button class="btn btn-sec s" style="color:var(--r-tx)" data-act="code-del-all">' + ico('delete_forever', 'sm') + 'Hapus semua kode (' + cnt('all') + ')</button>' : '') + '</div></div>';
-    const pager = '<div class="row between wrapf" style="margin-top:16px;gap:10px"><label class="row gap-s sm muted">Tampilkan <select class="inp" id="cd-size" style="width:auto;padding:6px 12px">' + [10, 15, 20, 30, 40, 50, 100].map(n => '<option value="' + n + '"' + (n === PY.size ? ' selected' : '') + '>' + n + '</option>').join('') + '</select> per halaman</label>' +
-      '<div class="row gap-s"><span class="sm muted">' + (list.length ? ((PY.page - 1) * PY.size + 1) + '-' + Math.min(PY.page * PY.size, list.length) + ' dari ' + list.length : '0 kode') + '</span><button class="icon-btn" data-act="cd-page" data-d="-1" ' + (PY.page <= 1 ? 'disabled' : '') + ' aria-label="Halaman sebelumnya">' + ico('chevron_left') + '</button><b class="sm">' + PY.page + ' / ' + pages + '</b><button class="icon-btn" data-act="cd-page" data-d="1" ' + (PY.page >= pages ? 'disabled' : '') + ' aria-label="Halaman berikutnya">' + ico('chevron_right') + '</button></div></div>';
-    b.innerHTML = bar + '<div class="glass pad">' + (rows.length ? '<div class="tw"><table class="tbl"><thead><tr><th style="width:34px"><input type="checkbox" class="chk" data-act="sel-all" data-g="cd"' + (rows.every(c => SEL.cd.has(c.kode)) ? ' checked' : '') + ' aria-label="Pilih semua di halaman"></th><th>Kode</th><th>Ujian</th><th>Status</th><th>Dipakai oleh</th><th>Tgl. pakai</th><th></th></tr></thead><tbody>' + rows.map(c => '<tr' + (SEL.cd.has(c.kode) ? ' class="row-sel"' : '') + '><td>' + chk('cd', c.kode, SEL.cd.has(c.kode)) + '</td><td><div class="row gap-s"><code style="font-weight:800;font-size:14px">' + esc(c.kode) + '</code><button class="icon-btn" style="width:32px;height:32px" data-act="copy" data-t="' + esc(c.kode) + '" aria-label="Salin kode">' + ico('content_copy', 'sm') + '</button></div></td><td class="sm">' + esc(c.judul) + '</td><td>' + sChip(c.status) + '</td><td>' + esc(c.dipakaiOleh || '-') + '</td><td class="muted">' + (c.tglPakai ? esc(fmtDateTime(c.tglPakai)) : '-') + '</td><td><div class="acts"><button class="icon-btn" style="color:var(--r-tx)" data-act="code-del" data-k="' + esc(c.kode) + '" aria-label="Hapus kode ' + esc(c.kode) + '" title="Hapus kode">' + ico('delete') + '</button></div></td></tr>').join('') + '</tbody></table></div>' : empty('confirmation_number', 'Belum ada kode', 'Klik "Buat Kode" untuk membuat kode redeem.')) + pager + '</div>';
-    return;
-  }
-  const all = (cache.plist && cache.plist.data) || [];
-  const list = all.filter(p => PY.f === 'all' || p.status === PY.f);
-  const cnt = s => all.filter(p => s === 'all' || p.status === s).length;
-  b.innerHTML = '<div class="row gap-s wrapf" style="margin-bottom:14px">' + [['all', 'Semua'], ['menunggu', 'Menunggu'], ['disetujui', 'Disetujui'], ['ditolak', 'Ditolak']].map(c => '<button class="btn s ' + (PY.f === c[0] ? 'btn-pri' : 'btn-sec') + '" data-act="py-f" data-f="' + c[0] + '">' + c[1] + ' (' + cnt(c[0]) + ')</button>').join('') + '</div>' +
-    '<div class="glass pad">' + (list.length ? '<div class="tw"><table class="tbl"><thead><tr><th>Peserta</th><th>Ujian</th><th>Jumlah</th><th>Tanggal</th><th>Atas nama / ID transaksi</th><th>Tgl. transfer</th><th>Jam transfer</th><th>Status</th><th></th></tr></thead><tbody>' + list.map(p => '<tr><td><div class="cell-u"><span class="avatar">' + esc(initials(p.nama)) + '</span><div><b>' + esc(p.nama) + '</b><span><a target="_blank" rel="noopener" href="' + esc(waLink(p.wa)) + '">' + esc(p.wa) + '</a> &bull; ' + esc(p.id) + '</span></div></div></td><td class="sm">' + esc(p.judul) + '</td><td class="tnum">' + rp(p.nominal) + (p.voucher ? '<div class="xs muted">Voucher ' + esc(p.voucher) + ' (&minus;' + rp(p.potongan) + ')</div>' : '') + '</td><td class="muted sm">' + esc(fmtDateTime(p.createdAt)) + '</td>' + '<td class="sm">' + (p.trfNama ? esc((p.trfMetode === 'qris' ? 'ID: ' : '') + p.trfNama) : '<span class="muted">-</span>') + '</td><td class="sm tnum">' + (p.trfTgl ? esc(fmtDate(p.trfTgl)) : '<span class="muted">-</span>') + '</td><td class="sm tnum">' + (p.trfJam ? esc(p.trfJam) : '<span class="muted">-</span>') + '</td>' + '<td>' + sChip(p.status) + (p.status === 'disetujui' && p.kode ? '<div class="row gap-s" style="margin-top:4px"><code class="xs">' + esc(p.kode) + '</code><button class="icon-btn" style="width:28px;height:28px" data-act="copy" data-t="' + esc(p.kode) + '" aria-label="Salin kode">' + ico('content_copy', 'sm') + '</button></div>' : '') + (p.status === 'ditolak' && p.catatan ? '<div class="xs muted" style="margin-top:4px">' + esc(p.catatan) + '</div>' : '') + '</td>' +
-    '<td><div class="acts">' + (p.buktiUrl ? '<button class="icon-btn" data-act="view-proof" data-url="' + esc(p.buktiUrl) + '" data-info="' + esc(p.trf || '') + '" aria-label="Lihat bukti">' + ico('image') + '</button>' : '<span class="chip gray">Voucher penuh</span>') + '<button class="icon-btn" style="color:var(--r-tx)" data-act="pay-del" data-id="' + esc(p.id) + '" aria-label="Hapus pembayaran" title="Hapus pembayaran">' + ico('delete') + '</button>' + (p.status === 'menunggu' ? '<button class="btn btn-teal s" data-act="pay-approve" data-id="' + esc(p.id) + '">Setujui</button><button class="btn btn-sec s" style="color:var(--r-tx)" data-act="pay-reject" data-id="' + esc(p.id) + '">Tolak</button>' : '') + (p.status === 'ditolak' ? '<a class="btn btn-teal s" target="_blank" rel="noopener" aria-label="Beritahu via WhatsApp" href="' + esc(waLink(p.wa, rejectMsg(p.nama, p.judul, p.id, p.catatan))) + '">' + ico('chat', 'sm') + 'Beritahu via WA</a>' : '') + (p.status === 'disetujui' && p.kode ? '<a class="icon-btn" target="_blank" rel="noopener" aria-label="Kirim kode via WhatsApp" href="' + esc(waLink(p.wa, codeMsg(p.nama, p.judul, p.kode))) + '">' + ico('chat') + '</a>' : '') + '</div></td></tr>').join('') + '</tbody></table></div>' : empty('payments', 'Tidak ada pembayaran', 'Pembayaran peserta umum akan tampil di sini.')) + '</div>';
+  const code = PY.tab === 'code', all = code ? cdAll() : pyAll(), g = code ? 'cd' : 'py', set = SEL[g], key = x => code ? x.kode : x.id, nm = code ? 'kode' : 'pembayaran', f = code ? PY.cf : PY.f;
+  Array.from(set).forEach(k => { if (!all.some(x => key(x) === k)) set.delete(k); });
+  $('#py-st').innerHTML = '<div class="bk-jjs" role="group" aria-label="Status">' + (code ? CD_ST : PY_ST).map(s => '<button type="button" class="bk-jj' + (f === s[0] ? ' on' : '') + '" data-act="' + (code ? 'cd-f' : 'py-f') + '" data-f="' + s[0] + '" aria-pressed="' + (f === s[0]) + '">' + s[1] + '<span>' + all.filter(x => s[0] === 'all' || x.status === s[0]).length + '</span></button>').join('') + '</div>';
+  const pg = pyPage(), list = pg.list, shown = pg.shown, n = set.size, used = code ? all.filter(c => c.status === 'terpakai').length : 0, saring = code ? PY.cq || PY.cu : PY.q || PY.u;
+  b.innerHTML = list.length ? '<div class="bk-info py-info"><label class="row gap-s sm"><input type="checkbox" class="chk" data-act="sel-all" data-g="' + g + '"' + (shown.every(x => set.has(key(x))) ? ' checked' : '') + '> ' + (pg.pages > 1 ? 'Pilih halaman ini' : 'Pilih semua') + '</label>' + (pg.pages > 1 ? '<button type="button" class="bk-link" data-act="py-semua">Pilih semua ' + list.length + ' ' + nm + '</button>' : '') + (used ? '<button type="button" class="bk-link" data-act="code-del-used">Hapus kode terpakai (' + used + ')</button>' : '') + (saring ? '<button type="button" class="bk-link" data-act="py-reset">Hapus filter</button>' : '') +
+    (n ? '' : '<button class="btn btn-sec s danger-t" disabled title="Centang dulu yang mau dihapus">' + ico('delete', 'sm') + 'Hapus yang dicentang</button>') + '</div>' +
+    '<div class="ux-list">' + shown.map(code ? codeRow : payRow).join('') + '</div>' +
+    (list.length > 10 ? '<div class="pager-wrap ux-pg"><label class="row gap-s xs muted">Tampil <select class="inp" id="cd-size" style="width:auto;height:34px;padding:0 8px" aria-label="Jumlah per halaman">' + [10, 15, 20, 30, 50, 100].map(x => '<option value="' + x + '"' + (x === PY.size ? ' selected' : '') + '>' + x + '</option>').join('') + '</select> ' + (pg.st + 1) + '&ndash;' + (pg.st + shown.length) + ' dari ' + list.length + '</label>' + pagerHtml(pg.page, pg.pages, 'py-page') + '</div>' : '')
+    : all.length ? empty('search_off', 'Tidak ada ' + nm + ' yang cocok', 'Coba status, ujian, atau kata kunci lain.', '<button class="btn btn-sec s" style="margin-top:10px" data-act="py-reset">Tampilkan semua</button>')
+    : code ? empty('confirmation_number', 'Belum ada kode', 'Klik "Buat Kode" untuk membuat kode redeem.') : empty('payments', 'Belum ada pembayaran', 'Pembayaran peserta umum akan tampil di sini.');
+  $('#py-bar').innerHTML = n ? '<div class="bk-bar" role="toolbar" aria-label="Aksi ' + nm + ' terpilih"><div class="row gap-s"><button class="icon-btn" data-act="py-batal" aria-label="Batalkan pilihan" title="Batalkan pilihan">' + ico('close') + '</button><b>' + n + ' ' + nm + ' dipilih</b></div><div class="row gap-s ux-bb">' + (code ? '<button class="btn btn-sec s" data-act="copy" data-t="' + esc(Array.from(set).join('\n')) + '">' + ico('content_copy', 'sm') + 'Salin kode</button>' : '') + '<button class="btn btn-danger s" data-act="' + (code ? 'code-del-sel' : 'pay-del-sel') + '">' + ico('delete', 'sm') + 'Hapus ' + n + ' ' + nm + '</button></div></div>' : '';
 }
+/** Hapus pembayaran yang dicentang. Server lama (sebelum 2.13.0) menghapus satu per satu. */
+async function payDelSel() {
+  const l = pyAll().filter(p => SEL.py.has(p.id)); if (!l.length) return;
+  const tg = l.filter(p => p.status === 'menunggu').length, bebas = l.filter(p => p.kode && cdAll().some(c => c.kode === p.kode && c.status === 'tersedia')).length;
+  if (!(await confirmBox('Hapus <b>' + l.length + '</b> data pembayaran beserta foto buktinya?' + (tg ? '<br><br><b>' + tg + ' di antaranya masih menunggu</b> dan belum Anda periksa.' : '') + (bebas ? '<br><br><b>' + bebas + ' kode yang belum dipakai ikut terhapus</b>, jadi pembelinya tidak bisa lagi memakai kode itu.' : '') + '<br><br>Tindakan ini tidak dapat dibatalkan.', 'Hapus ' + l.length + ' pembayaran', true, 'Hapus pembayaran terpilih?'))) return;
+  const ids = l.map(p => p.id); let n = 0;
+  try {
+    while (ids.length) {
+      const part = ids.slice(0, 40), d = await api('paymentDelete', { ids: part, id: part[0] }), k = d === true ? 1 : part.length;
+      n += d === true ? 1 : num(d && d.deleted); ids.splice(0, k).forEach(i => SEL.py.delete(i));
+    }
+    toast(n + ' pembayaran dihapus.', 'success');
+  } finally { bust('plist'); bust('clist'); bust('adash'); bust('vlist'); if (S.route === 'a-pay') aPay(); }
+}
+const PAY_ACT = {
+  'pay-del-sel': el => run(el, payDelSel),
+  'py-semua': () => { const code = PY.tab === 'code'; pyPage().list.forEach(x => SEL[code ? 'cd' : 'py'].add(code ? x.kode : x.id)); paintPay(); },
+  'py-batal': () => { SEL[PY.tab === 'code' ? 'cd' : 'py'].clear(); paintPay(); },
+  'py-page': el => { PY[PY.tab === 'code' ? 'page' : 'ppage'] = num(el.dataset.p); paintPay(); const t = $('.ux-main'); if (t) t.scrollIntoView({ block: 'start' }); },
+  'py-reset': () => { Object.assign(PY, PY.tab === 'code' ? { cq: '', cu: '', cf: 'all', page: 1 } : { q: '', u: '', f: 'all', ppage: 1 }); adminBody(payShell()); paintPay(); }
+};
 const rejectMsg = (nama, judul, id, alasan) => 'Halo ' + nama + ', pembayaran ujian "' + judul + '" belum dapat kami verifikasi' + (alasan ? ' (' + alasan + ')' : '') + '. Mohon kirim ulang bukti transfer yang benar: buka halaman Simulasi Tes > Cek status pembayaran, masukkan ID pembayaran ' + id + ' dan nomor WhatsApp ini, lalu unggah bukti transfer yang baru. Setelah disetujui, kode redeem akan muncul di halaman tersebut. Terima kasih.';
 const codeMsg = (nama, judul, kode) => 'Halo ' + nama + ', pembayaran ujian "' + judul + '" sudah diverifikasi. Kode redeem Anda: ' + kode + '. Masukkan kode di halaman Simulasi Tes untuk mulai mengerjakan. Terima kasih!';
 async function approvePay(id, btn) {
@@ -3351,7 +3410,7 @@ const ACT = {
   'qr-del': el => run(el, qrDel),
   'qr-test': () => qrTest(),
   'pm-bank-save': el => run(el, pmBankSave),
-  'py-f': el => { PY.f = el.dataset.f; paintPay(); },
+  'py-f': el => { PY.f = el.dataset.f; PY.ppage = 1; SEL.py.clear(); paintPay(); },
   'pay-approve': el => run(el, async () => { if (await confirmBox('Setujui pembayaran ini dan buat kode redeem?', 'Setujui', false, 'Verifikasi pembayaran')) await approvePay(el.dataset.id, el); }),
   'pay-reject': el => rejectModal(el.dataset.id),
   'pay-del': el => run(null, () => del('Hapus data pembayaran ini? Foto bukti transfer di Google Drive ikut terhapus. Kode redeem yang belum dipakai dari pembayaran ini juga dihapus.', 'Hapus pembayaran', 'paymentDelete', el.dataset.id, () => { bust('plist'); bust('clist'); bust('adash'); aPay(); })),
@@ -3370,8 +3429,7 @@ const ACT = {
       foot: '<a class="btn btn-teal" target="_blank" rel="noopener" href="' + esc(waLink(p.wa, rejectMsg(p.nama, p.judul, id, alasan))) + '">' + ico('chat', 'sm') + 'Kirim via WhatsApp</a><button class="btn btn-pri" data-act="modal-close">Selesai</button>'
     }); else toast('Pembayaran ditolak.', 'info');
   }),
-  'cd-f': el => { PY.cf = el.dataset.f; PY.page = 1; paintPay(); },
-  'cd-page': el => { PY.page += num(el.dataset.d); paintPay(); },
+  'cd-f': el => { PY.cf = el.dataset.f; PY.page = 1; SEL.cd.clear(); paintPay(); },
   'code-del': el => run(null, async () => {
     if (!(await confirmBox('Hapus kode ' + el.dataset.k + '?', 'Hapus kode', true))) return;
     await api('codeDelete', { kode: el.dataset.k }); await refreshCodes(); toast('Kode dihapus.', 'success');
@@ -3389,7 +3447,7 @@ const ACT = {
     else if (g === 'bk') { const ids = bankPage().shown.map(x => x.id); if (ids.every(i => set.has(i))) ids.forEach(i => set.delete(i)); else ids.forEach(i => set.add(i)); paintBank(); }
     else if (g === 'kp') { const ids = kpList().map(x => x.id); if (ids.every(i => set.has(i))) ids.forEach(i => set.delete(i)); else ids.forEach(i => set.add(i)); adminBody(cardShell()); paintCards(); }
     else if (g === 'st') { const ids = stuList().map(s => s.id); if (ids.every(i => set.has(i))) ids.forEach(i => set.delete(i)); else ids.forEach(i => set.add(i)); adminBody(studentsShell(cache.slist.data)); paintStudents(); }
-    else { const ids = $$('[data-act="sel"][data-g="cd"]').map(x => x.dataset.id); if (ids.every(i => set.has(i))) ids.forEach(i => set.delete(i)); else ids.forEach(i => set.add(i)); paintPay(); }
+    else { const ids = $$('[data-act="sel"][data-g="' + g + '"]').map(x => x.dataset.id); if (ids.every(i => set.has(i))) ids.forEach(i => set.delete(i)); else ids.forEach(i => set.add(i)); paintPay(); }
   },
   'stu-del-sel': el => run(el, async () => {
     const ids = Array.from(SEL.st); if (!ids.length) return;
@@ -3410,10 +3468,6 @@ const ACT = {
     if (!(await confirmBox('Hapus <b>' + ks.length + '</b> kode redeem terpilih?', 'Hapus terpilih', true, 'Hapus kode terpilih?'))) return;
     let n = 0; for (let i = 0; i < ks.length; i += 150) { const d = await api('codeDelete', { kode: ks.slice(i, i + 150) }); n += d.deleted; }
     SEL.cd.clear(); await refreshCodes(); toast(n + ' kode dihapus.', 'success');
-  }),
-  'code-del-all': el => run(el, async () => {
-    if (!(await confirmBox('Hapus <b>SEMUA</b> kode redeem (tersedia dan terpakai)? Kode yang belum dipakai tidak dapat digunakan lagi.', 'Hapus semua kode', true, 'Hapus seluruh kode?'))) return;
-    const d = await api('codeDelete', { mode: 'all' }); await refreshCodes(); toast(d.deleted + ' kode dihapus.', 'success');
   }),
   'code-del-used': el => run(el, async () => {
     if (!(await confirmBox('Hapus semua kode yang sudah terpakai? Riwayat pemakaian kode ikut terhapus.', 'Hapus semua', true))) return;
@@ -3606,6 +3660,7 @@ document.addEventListener('submit', ev => {
 
 /* ---------- input & filter ---------- */
 const exSearch = debounce(() => refreshExGrid(), 150);
+const payPaintD = debounce(() => paintPay(), 120);
 const uxPaintD = debounce(() => uxPaint(), 120);
 const stuPaint = debounce(() => paintStudents(), 120);
 const billPaint = debounce(() => paintBilling(), 120);
@@ -3626,6 +3681,8 @@ document.addEventListener('input', ev => {
   const t = ev.target, id = t.id || '';
   if (id === 'ex-q') { S.f.q = t.value; S.f.n = CAT_N; exSearch(); }
   else if (id === 'ux-q') { XF.q = t.value; XF.page = 1; uxPaintD(); }
+  else if (id === 'py-q') { PY.q = t.value; PY.ppage = 1; payPaintD(); }
+  else if (id === 'cd-q') { PY.cq = t.value; PY.page = 1; payPaintD(); }
   else if (id === 'px-q') { XF.pq = t.value; const g = $('#px-grid'); if (g) g.innerHTML = paketGrid(); }
   else if (id === 'pk-q') paketCari(t.value);
   else if (id === 'sx-q') { S.st.xq = t.value; S.st.xn = CAT_N; sxPaint(); }
@@ -3651,7 +3708,7 @@ document.addEventListener('input', ev => {
 document.addEventListener('focusin', ev => { const id = ev.target.id || ''; if (/^qe-(wc-isi|teks|pemb|o[A-E])$/.test(id)) QE.focus = id; });
 document.addEventListener('change', ev => {
   const t = ev.target, id = t.id || '';
-  if (id === 'cd-size') { PY.size = num(t.value) || 15; PY.page = 1; paintPay(); }
+  if (id === 'cd-size') { PY.size = num(t.value) || 15; PY.page = PY.ppage = 1; paintPay(); }
   else if (id === 'pst-sec') {
     const v = String(Math.min(10, Math.max(2, num(t.value) || 5)));
     api('configSave', { values: { POSTER_DETIK: v } }).then(() => { if (cache.cfg && cache.cfg.data) cache.cfg.data.POSTER_DETIK = v; if (S.pub && S.pub.cfg) S.pub.cfg.POSTER_DETIK = v; bust('pub'); ls.del('pf_pub'); toast('Slideshow poster: ganti setiap ' + v + ' detik.', 'success'); }).catch(e => toast(e.message, 'error'));
@@ -3667,6 +3724,8 @@ document.addEventListener('change', ev => {
   else if (id === 'qe-nk') { QE.navK = t.value; paintQE(); }
   else if (id === 'bk-pp') { KB.pp = [10, 15, 20, 30].indexOf(num(t.value)) > -1 ? num(t.value) : 10; KB.page = 1; ls.set('pf_kb_pp', String(KB.pp)); paintBank(); }
   else if (/^bp-[jtkw]$/.test(id)) { BP[id.slice(3)] = t.value; BP.n = 40; paintPick(); }
+  else if (id === 'py-u' || id === 'py-s') { PY[id.slice(3)] = t.value; PY.ppage = 1; paintPay(); }
+  else if (id === 'cd-u') { PY.cu = t.value; PY.page = 1; paintPay(); }
   else if (/^ux-(ak|st|s)$/.test(id)) { XF[id.slice(3)] = t.value; XF.page = 1; uxPaint(); }
   else if (t.classList.contains('pk-ex')) paketSum();
   else if (id === 'ex-ak') { S.f.ak = t.value; S.f.n = CAT_N; refreshExGrid(); }
@@ -3771,7 +3830,7 @@ async function boot() {
    Berkas .xlsx dibaca di browser: teks, rumus LaTeX, pangkat/indeks, dan gambar yang ditempel di sel.
    Tidak ada yang tersimpan sebelum admin menekan tombol Impor di layar pemeriksaan.
    ===================================================================== */
-const IMP_TPL = 'template/Template-Bank-Soal.xlsx?v=202612262300';
+const IMP_TPL = 'template/Template-Bank-Soal.xlsx?v=202612262359';
 const IMP_LIB = 'js/vendor/fflate.min.js?v=0.8.4';
 const IMP_MAX = 300, IMP_KIRIM = 20;
 const IMP = { rows: [], wacana: {}, warn: [], file: '', ujian: '', dup: false, busy: false, selesai: 0 };
@@ -4122,7 +4181,7 @@ async function impSelesai(total, ujian) {
   }
   if (S.route === 'a-bank' || S.route === 'a-bq') { Object.assign(KB, { q: '', j: '', t: '', k: '', w: '', u: '', s: '', tab: 'soal', page: 99999 }); go('a-bank'); }
 }
-Object.assign(ACT, BANK_ACT, UX_ACT, {
+Object.assign(ACT, BANK_ACT, UX_ACT, PAY_ACT, {
   'imp-open': () => impBuka(),
   'imp-ulang': () => { if (!IMP.busy) impAwal(); },
   'imp-pilih': el => { const i = document.createElement('input'); i.type = 'file'; i.accept = '.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'; i.onchange = () => run(el, () => impBaca(i.files[0])); i.click(); },

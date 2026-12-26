@@ -1,6 +1,6 @@
-/* Service worker Private Family (build 202612262300): aset statis saja. */
-const V = 'pf-202612262300';
-const ASET = ['./', 'index.html', 'css/style.css?v=202612262300', 'js/config.js?v=202612262300', 'js/app.js?v=202612262300', 'js/vendor/qrcode.min.js?v=202612262300'];
+/* Service worker Private Family (build 202612262359): aset statis saja. */
+const V = 'pf-202612262359';
+const ASET = ['./', 'index.html', 'css/style.css?v=202612262359', 'js/config.js?v=202612262359', 'js/app.js?v=202612262359', 'js/vendor/qrcode.min.js?v=202612262359'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(V).then(c => c.addAll(ASET)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== V).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener('fetch', e => {
