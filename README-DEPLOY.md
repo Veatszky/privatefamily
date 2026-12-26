@@ -146,3 +146,13 @@ Urutan pasang: `backupDatabase`, ganti `Kode.gs`, Deploy > Manage deployments > 
 - Tombol "Hapus semua" di Bank Soal diganti: klik "Pilih semua N soal", lalu Hapus.
 - **Editor Bank Soal**: navigasi nomor soal bisa disaring per kategori.
 - **HP**: editor soal, filter Bank Soal, bilah atas dan tombol navigasi ujian, tabel Benar/Salah, tabel lebar, dan rumus panjang tidak lagi terpotong.
+
+## Pembaruan 2.12.0: Ujian & Soal per kelas, tab Paket, dan katalog siswa
+
+Cukup push seluruh folder `public` (versi berkas 202612262300). `Kode.gs`, `Notifikasi.gs`, dan spreadsheet tidak berubah dari 2.11.0.
+
+- **Ujian & Soal**: satu ujian satu baris, dikelompokkan per kelas, dengan pencarian, filter akses dan status, urutan, dan halaman. Harga soal dan pembahasan tetap terlihat.
+- Tombol **Lainnya** berisi Pratinjau, Hasil peserta, Ubah pengaturan, Jadikan draft/Aktifkan, dan Hapus.
+- Centang beberapa ujian untuk mengaktifkan, menjadikan draft, membuat paket, atau menghapus sekaligus. Tombol "Hapus semua ujian" diganti "Pilih semua", lalu Hapus.
+- **Paket Bundling** punya tab sendiri, lengkap dengan harga normal dan persentase hemat.
+- **Katalog siswa**: tab Ujian dan Paket hemat, pilihan kelas, pencarian, dan daftar yang tampil bertahap.

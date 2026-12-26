@@ -95,7 +95,7 @@ const S = {
   rid: 0,
   pub: ls.getJ('pf_pub'),
   result: null,
-  f: { q: '', j: 'all', sort: 'free' },
+  f: { q: '', j: 'all', sort: 'free', ak: '', tab: 'ujian', n: 9 },
   st: { tab: 'overview' },
   pending: 0,
   adminOpen: false
@@ -540,12 +540,13 @@ function examCard(e, mode) {
   else if (mode === 'siswa') btn = '<button class="btn btn-pri s" data-act="start" data-id="' + esc(e.id) + '">' + ico(e.attempts ? 'replay' : 'play_circle', 'sm') + (e.attempts ? 'Ulangi' : 'Mulai Latihan') + '</button>';
   else if (paid) btn = '<button class="btn btn-sec s" data-act="buy" data-id="' + esc(e.id) + '">' + ico('shopping_bag', 'sm') + 'Beli Akses</button>';
   else btn = '<button class="btn btn-pri s" data-act="start" data-id="' + esc(e.id) + '">' + ico('play_circle', 'sm') + 'Mulai Trial Gratis</button>';
-  const price = paid ? '<div><span class="xs muted">Biaya akses</span><b class="tnum" style="display:block;font-size:20px">' + rp(e.harga) + '</b>' + (e.tampilPembahasan === 'beli' && e.hargaPembahasan ? '<span class="xs muted">Pembahasan opsional + ' + rp(e.hargaPembahasan) + '</span>' : '') + '</div>'
-    : '<div><b style="font-size:20px;display:block">' + (mode === 'siswa' && e.lastScore != null ? 'Skor ' + e.lastScore : 'Gratis') + '</b>' + (mode !== 'siswa' && e.tampilPembahasan === 'beli' && e.hargaPembahasan ? '<span class="xs muted">Pembahasan opsional + ' + rp(e.hargaPembahasan) + '</span>' : '') + '</div>';
-  return '<div class="glass card-h ex-card"><div class="row between wrapf gap-s">' + sChip(e.akses) + chip(levelLabel(e), 'purple') + '</div>' +
-    '<h4>' + esc(e.judul) + '</h4><p class="sm muted ex-desc">' + esc(e.deskripsi || 'Simulasi ujian TKA dengan penilaian otomatis.') + '</p>' + (e.tglPosting ? '<div class="xs muted ex-date">' + ico('event', 'sm') + 'Diposting ' + esc(fmtDate(e.tglPosting)) + '</div>' : '') +
-    '<div class="meta3"><div><span>Durasi</span><b class="tnum">' + num(e.durasi) + ' mnt</b></div><div><span>Soal</span><b class="tnum">' + (noSoal(e) ? 'Disiapkan' : num(e.jumlahSoal)) + '</b></div><div><span>Tingkat</span><b>' + esc((e.kelas ? e.kelas + ' ' : '') + e.jenjang) + '</b></div></div>' +
-    '<div class="row between gap">' + price + btn + '</div></div>';
+  const jual = e.akses !== 'les' && e.tampilPembahasan === 'beli' && num(e.hargaPembahasan) > 0;
+  const pemb = jual ? '<span>Pembahasan <span class="nw">+ ' + rp(e.hargaPembahasan) + '</span></span>' : (e.tampilPembahasan === 'tidak' ? '' : '<span>Termasuk pembahasan</span>');
+  const price = '<div class="ex-p">' + (mode === 'siswa' ? '<b class="sk">' + (e.lastScore != null ? 'Skor ' + e.lastScore : (e.attempts ? 'Sudah dikerjakan' : 'Belum dikerjakan')) + '</b>' : '<b>' + (paid ? rp(e.harga) : 'Gratis') + '</b>' + pemb) + '</div>';
+  return '<div class="glass card-h ex-card"><div class="ex-hd">' + lvBadge(e) + '<div><h4>' + esc(e.judul) + '</h4><div class="ux-m"><span>' + (noSoal(e) ? 'Soal disiapkan' : num(e.jumlahSoal) + ' soal') + '</span><span>' + num(e.durasi) + ' menit</span>' + (e.program ? '<span>' + esc(e.program) + '</span>' : '') + '</div></div></div>' +
+    (e.deskripsi ? '<p class="sm muted ex-desc">' + esc(e.deskripsi) + '</p>' : '') +
+    '<div class="row gap-s wrapf ex-tg">' + sChip(e.akses) + (e.tglPosting ? '<span class="xs muted">Diposting ' + esc(fmtDate(e.tglPosting)) + '</span>' : '') + '</div>' +
+    '<div class="ex-ft">' + price + btn + '</div></div>';
 }
 const trialFirst = (a, b) => (a.akses === 'berbayar') - (b.akses === 'berbayar') || num(a.harga) - num(b.harga);
 
@@ -607,17 +608,19 @@ function homeHtml(p) {
 }
 function paketCard(p) {
   const nilai = num(p.normal) + num(p.pembahasan), hemat = nilai > p.harga ? Math.round((1 - p.harga / nilai) * 100) : 0;
+  const li = e => '<li>' + ico(noSoal(e) ? 'hourglass_top' : 'check_circle', 'sm') + '<span>' + esc(e.judul) + (noSoal(e) ? ' <i class="xs muted">(coming soon)</i>' : '') + '</span></li>';
   return '<div class="glass card-h ex-card pk-card"><div class="row between wrapf gap-s">' + chip('Paket Bundling', 'amber') + (hemat > 0 ? chip('Hemat ' + hemat + '%', 'green') : '') + '</div>' +
     '<h4>' + esc(p.judul) + '</h4>' + (p.deskripsi ? '<p class="sm muted ex-desc">' + esc(p.deskripsi) + '</p>' : '') +
-    '<ul class="pk-list">' + p.exams.map(e => '<li>' + ico(noSoal(e) ? 'hourglass_top' : 'check_circle', 'sm') + '<span>' + esc(e.judul) + (noSoal(e) ? ' <i class="xs muted">(coming soon)</i>' : '') + '</span></li>').join('') + '</ul>' +
+    '<ul class="pk-list">' + p.exams.slice(0, 5).map(li).join('') + '</ul>' + (p.exams.length > 5 ? '<details class="pk-more"><summary>Lihat ' + (p.exams.length - 5) + ' ujian lainnya</summary><ul class="pk-list">' + p.exams.slice(5).map(li).join('') + '</ul></details>' : '') +
     (num(p.pembahasanN) > 0 ? '<div class="pk-pemb">' + ico('lightbulb', 'sm') + '<span><b>Pembahasan soal sudah termasuk</b>' + (num(p.pembahasan) > 0 ? ' (senilai ' + rp(p.pembahasan) + ' bila dibeli terpisah)' : '') + '</span></div>' : '') +
     '<div class="row between gap"><div><span class="xs muted">' + p.exams.length + ' ujian dalam paket</span><b class="tnum" style="display:block;font-size:20px">' + rp(p.harga) + (hemat > 0 ? ' <s class="muted" style="font-size:13px;font-weight:600">' + rp(nilai) + '</s>' : '') + '</b></div>' +
     (p.exams.every(noSoal) ? soonBtn('s') : '<button class="btn btn-sec s" data-act="buy" data-id="' + esc(p.id) + '">' + ico('shopping_bag', 'sm') + 'Beli Paket</button>') + '</div></div>';
 }
+/** Cuplikan paket di beranda; selengkapnya di katalog. */
 function paketSection() {
-  const l = (S.pub && S.pub.paket) || [];
+  const semua = (S.pub && S.pub.paket) || [], l = semua.slice(0, 3);
   if (!l.length) return '';
-  return '<div class="mt-l"><h3 style="font-size:20px;font-weight:800">Paket Bundling</h3><p class="sm muted">Beli beberapa simulasi sekaligus dengan harga lebih hemat. Satu kode akses membuka semua ujian di dalam paket, dan <b>pembahasan soal sudah termasuk</b> tanpa bayar lagi.</p></div><div class="grid g3 mt">' + l.map(paketCard).join('') + '</div>';
+  return '<div class="mt-l"><h3 style="font-size:20px;font-weight:800">Paket Bundling</h3><p class="sm muted">Beli beberapa simulasi sekaligus dengan harga lebih hemat. Satu kode akses membuka semua ujian di dalam paket, dan <b>pembahasan soal sudah termasuk</b> tanpa bayar lagi.</p></div><div class="grid g3 mt">' + l.map(paketCard).join('') + '</div>' + (semua.length > 3 ? '<div class="tc mt"><button class="btn btn-sec s" data-act="cat-tab" data-t="paket">Lihat semua ' + semua.length + ' paket ' + ico('arrow_forward', 'sm') + '</button></div>' : '');
 }
 /** Hasil ujian terakhir peserta umum (tersimpan di perangkat ini) supaya halaman hasil bisa dibuka lagi. */
 function lastResBtn() {
@@ -631,36 +634,55 @@ function redeemBar() {
 }
 
 /* ---------- KATALOG UJIAN ---------- */
+const CAT_N = 9;
 function pageExams() {
-  const draw = () => setApp(examsHtml());
+  const draw = () => jagaFokus(['ex-q'], () => setApp(examsHtml()));
   if (S.pub) draw(); else setApp('<div class="wrap">' + skel(3, 140) + '</div>');
   loadPub(ch => { if (S.route === 'exams' && (ch === true || !$('#ex-grid'))) { draw(); repaintShell(); } }, 'retry-exams');
 }
 function examsHtml() {
-  const f = S.f;
-  return '<div class="wrap"><div class="tc" style="padding:36px 0 8px"><span class="badge-top">' + ico('verified', 'sm') + 'Computer-Based Test (TKA)</span><h1 style="font-size:38px;font-weight:800;margin:14px 0 10px;letter-spacing:-.02em">Katalog Ujian &amp; Kode Redeem</h1>' +
-    '<p class="muted" style="max-width:620px;margin:0 auto">Coba simulasi TKA gratis atau beli akses paket lengkap. Setelah pembayaran terverifikasi, Anda mendapat kode redeem untuk mulai mengerjakan.</p></div>' +
-    '<div class="glass pad mt">' +
-    '<div class="row gap-s wrapf" id="ex-chips">' + exChips() + '</div></div>' +
+  return '<div class="wrap"><div class="tc cat-top"><span class="badge-top">' + ico('verified', 'sm') + 'Computer-Based Test (TKA)</span><h1>Katalog Ujian &amp; Kode Redeem</h1>' +
+    '<p class="muted">Coba simulasi TKA gratis atau beli akses paket lengkap. Setelah pembayaran terverifikasi, Anda mendapat kode redeem untuk mulai mengerjakan.</p></div>' +
     redeemBar() +
     '<div class="row between wrapf gap mt-l"><div><h2 style="font-size:24px;font-weight:800">Platform Simulasi &amp; Ujian Digital: CPNS, UTBK, TKA, STS, dan SAS</h2><p class="sm muted">Penilaian otomatis dan skor langsung tampil.</p></div><button class="btn btn-ghost s" data-act="check-pay">' + ico('receipt_long', 'sm') + 'Cek status pembayaran</button></div>' +
-    '<div class="grid g3 mt" id="ex-grid">' + exGrid() + '</div>' + paketSection() + '</div>';
+    '<div class="mt" id="ex-cat">' + exCat() + '</div></div>';
 }
-function exChips() {
-  return [['all', 'Semua'], ['SD', 'SD'], ['SMP', 'SMP'], ['SMA', 'SMA'], ['SMK', 'SMK'], ['Umum', 'Umum']].map(c => '<button class="btn s ' + (S.f.j === c[0] ? 'btn-pri' : 'btn-sec') + '" data-act="ex-j" data-j="' + c[0] + '">' + c[1] + '</button>').join('');
+function exCat() {
+  const f = S.f, ex = (S.pub && S.pub.exams) || [], pk = (S.pub && S.pub.paket) || [];
+  if (!pk.length) f.tab = 'ujian';
+  const o = (v, t, s) => '<option value="' + v + '"' + (s === v ? ' selected' : '') + '>' + t + '</option>';
+  const t = (k, ic, lb, n) => '<button role="tab" aria-selected="' + (f.tab === k) + '" class="' + (f.tab === k ? 'on' : '') + '" data-act="cat-tab" data-t="' + k + '">' + ico(ic, 'sm') + lb + ' <span class="cnt">' + n + '</span></button>';
+  return (pk.length ? '<div class="tabs" role="tablist" style="margin-bottom:14px">' + t('ujian', 'quiz', 'Ujian', ex.length) + t('paket', 'inventory_2', 'Paket hemat', pk.length) + '</div>' : '') +
+    (f.tab === 'paket' ? '<p class="sm muted">Satu kode akses membuka semua ujian di dalam paket, dan <b>pembahasan soal sudah termasuk</b> tanpa bayar lagi.</p>'
+      : '<div id="ex-chips">' + exChips() + '</div><div class="cat-tools"><div class="search">' + ico('search') + '<input class="inp" id="ex-q" placeholder="Cari ujian..." value="' + esc(f.q) + '" autocomplete="off"></div>' +
+      '<select class="inp" id="ex-ak" aria-label="Jenis akses">' + o('', 'Gratis & berbayar', f.ak) + o('trial', 'Gratis saja', f.ak) + o('berbayar', 'Berbayar saja', f.ak) + '</select>' +
+      '<select class="inp" id="ex-sort" aria-label="Urutan">' + o('free', 'Gratis dulu', f.sort) + o('baru', 'Terbaru', f.sort) + o('judul', 'Judul A-Z', f.sort) + o('price', 'Harga termurah', f.sort) + '</select></div>') +
+    '<div class="grid g3 mt" id="ex-grid">' + exGrid() + '</div>';
 }
+const exChips = () => { const l = (S.pub && S.pub.exams) || []; if (S.f.j !== 'all' && !l.some(e => levelLabel(e) === S.f.j)) S.f.j = 'all'; return lvPills(l, S.f.j === 'all' ? '' : S.f.j, 'ex-j'); };
+const catMore = (sisa, act) => sisa > 0 ? '<div class="tc" style="grid-column:1/-1"><button type="button" class="btn btn-sec" data-act="' + act + '">Tampilkan ' + Math.min(sisa, CAT_N) + ' lagi <span class="muted">(' + sisa + ' tersisa)</span></button></div>' : '';
 function exGrid() {
   const f = S.f, q = f.q.trim().toLowerCase();
-  let list = ((S.pub && S.pub.exams) || []).filter(e => {
-    if (f.j !== 'all' && e.jenjang !== f.j) return false;
-    return !q || (e.judul + ' ' + (e.deskripsi || '')).toLowerCase().indexOf(q) > -1;
-  });
-  if (f.sort === 'price') list.sort((a, b) => num(a.harga) - num(b.harga));
-  else if (f.sort === 'dur') list.sort((a, b) => num(a.durasi) - num(b.durasi));
-  else list.sort(trialFirst);
-  return list.length ? list.map(e => examCard(e)).join('') : '<div class="glass pad" style="grid-column:1/-1">' + empty('search_off', 'Ujian tidak ditemukan', 'Coba kata kunci atau jenjang lain.') + '</div>';
+  if (f.tab === 'paket') { const p = (S.pub && S.pub.paket) || []; return p.slice(0, f.n).map(paketCard).join('') + catMore(p.length - f.n, 'cat-more'); }
+  const list = ((S.pub && S.pub.exams) || []).filter(e => (f.j === 'all' || levelLabel(e) === f.j) && (!f.ak || (f.ak === 'berbayar') === (e.akses === 'berbayar')) && (!q || (e.judul + ' ' + levelLabel(e) + ' ' + (e.deskripsi || '')).toLowerCase().indexOf(q) > -1));
+  const dasar = (a, b) => lvCmp(a, b) || judulCmp(a, b);
+  list.sort(f.sort === 'price' ? (a, b) => num(a.harga) - num(b.harga) || dasar(a, b) : f.sort === 'judul' ? judulCmp : f.sort === 'baru' ? (a, b) => String(b.tglPosting || '').localeCompare(String(a.tglPosting || '')) || dasar(a, b) : (a, b) => (a.akses === 'berbayar') - (b.akses === 'berbayar') || dasar(a, b));
+  return list.length ? list.slice(0, f.n).map(e => examCard(e)).join('') + catMore(list.length - f.n, 'cat-more') : '<div class="glass pad" style="grid-column:1/-1">' + empty('search_off', 'Ujian tidak ditemukan', 'Coba kata kunci, kelas, atau jenis akses lain.') + '</div>';
 }
-function refreshExGrid() { const g = $('#ex-grid'); if (g) g.innerHTML = exGrid(); const c = $('#ex-chips'); if (c) c.innerHTML = exChips(); }
+function refreshExGrid() { const g = $('#ex-grid'); if (g) g.innerHTML = exGrid(); const c = $('#ex-chips'); if (c) { const s = $('.bk-jjs', c), x = s ? s.scrollLeft : 0; c.innerHTML = exChips(); if ($('.bk-jjs', c)) $('.bk-jjs', c).scrollLeft = x; } }
+/** Daftar latihan di dashboard siswa: cari, saring sudah/belum dikerjakan, tampil bertahap. */
+function sxTab(d) {
+  const st = S.st, o = (v, t) => '<option value="' + v + '"' + ((st.xs || '') === v ? ' selected' : '') + '>' + t + '</option>';
+  if (!d.exams.length) return '<div class="glass pad">' + empty('quiz', 'Belum ada latihan', 'Latihan soal akan tampil setelah admin menerbitkannya.') + '</div>';
+  return (d.exams.length > 3 ? '<div class="cat-tools two"><div class="search">' + ico('search') + '<input class="inp" id="sx-q" placeholder="Cari latihan..." value="' + esc(st.xq || '') + '" autocomplete="off"></div><select class="inp" id="sx-s" aria-label="Status pengerjaan">' + o('', 'Semua latihan') + o('belum', 'Belum dikerjakan') + o('sudah', 'Sudah dikerjakan') + '</select></div>' : '') +
+    '<div class="grid g3" id="sx-grid">' + sxGrid(d) + '</div>';
+}
+function sxGrid(d) {
+  const st = S.st, q = (st.xq || '').trim().toLowerCase(), n = st.xn || CAT_N;
+  const l = d.exams.filter(e => (!q || e.judul.toLowerCase().indexOf(q) > -1) && (!st.xs || (st.xs === 'sudah') === !!e.attempts)).sort((a, b) => !!a.attempts - !!b.attempts || judulCmp(a, b));
+  return l.length ? l.slice(0, n).map(e => examCard(e, 'siswa')).join('') + catMore(l.length - n, 'sx-more') : '<div class="glass pad" style="grid-column:1/-1">' + empty('search_off', 'Latihan tidak ditemukan', 'Coba kata kunci atau status lain.') + '</div>';
+}
+function sxPaint() { const g = $('#sx-grid'); if (g && cache.sdash) g.innerHTML = sxGrid(cache.sdash.data); }
 
 /* ---------- mulai ujian / kode redeem ---------- */
 let NAME_CB = null;
@@ -892,7 +914,7 @@ function loadJs(src) {
   });
   return _JS[src];
 }
-const LIB_QR = 'js/vendor/qrcode.min.js?v=202612262200', LIB_JSQR = 'js/vendor/jsQR.min.js?v=202612262200';
+const LIB_QR = 'js/vendor/qrcode.min.js?v=202612262300', LIB_JSQR = 'js/vendor/jsQR.min.js?v=202612262300';
 const QIMG = {}; /* gambar QR terakhir per form: { data, nominal, nama } */
 const QSEQ = {};
 const QPEND = {}; /* nominal + teks QRIS per form yang QR-nya digambar saat dibuka */
@@ -1184,7 +1206,7 @@ function pageDash() {
   if (!S.user) { go('login'); return; }
   if (S.user.role !== 'siswa') { go('a-dash'); return; }
   if (!cache.sdash) setApp('<div class="wrap page">' + skel(1, 110) + skel(1, 40) + '<div class="grid g3">' + skel(3, 150) + '</div></div>');
-  swr('sdash', 'studentDash', {}, d => { if (S.route === 'dash') { const y = window.scrollY; setApp(dashHtml(d)); window.scrollTo(0, y); } })
+  swr('sdash', 'studentDash', {}, d => { if (S.route === 'dash') jagaFokus(['sx-q'], () => setApp(dashHtml(d))); })
     .catch(e => { if (!cache.sdash && S.route === 'dash') setApp(errBox(e.message, 'retry-dash')); });
 }
 function dashHtml(d) {
@@ -1226,7 +1248,7 @@ function dashTab(d, tab) {
     return '<div class="tg"><div>' + form + '</div><div class="tg-r">' + prev + '</div></div>';
   }
   if (tab === 'exams') {
-    return '<div class="grid g3">' + (d.exams.length ? d.exams.map(e => examCard(e, 'siswa')).join('') : '<div class="glass pad" style="grid-column:1/-1">' + empty('quiz', 'Belum ada latihan', 'Latihan soal akan tampil setelah admin menerbitkannya.') + '</div>') + '</div>' + historyCard(d, true);
+    return sxTab(d) + historyCard(d, true);
   }
   /* ringkasan */
   const avg = d.history.length ? Math.round(d.history.reduce((s, h) => s + h.skor, 0) / d.history.length * 10) / 10 : null;
@@ -1800,60 +1822,185 @@ function billEditModal(id) {
 }
 
 /* ---------- UJIAN ---------- */
+/* Ujian & Soal: tab Ujian (per kelas, bisa dicari dan disaring) dan tab Paket Bundling, supaya tetap ringkas walau isinya ratusan. */
+const XF = { tab: 'ujian', q: '', pq: '', lv: '', ak: '', st: '', s: '', page: 1, pp: 15 };
+const LV_URUT = ['SD', 'SMP', 'SMA', 'SMK', 'Umum'];
+/** Urutan tingkat: SD dulu, lalu kelas kecil ke besar, lalu program. */
+const lvCmp = (a, b) => LV_URUT.indexOf(a.jenjang) - LV_URUT.indexOf(b.jenjang) || num(a.kelas) - num(b.kelas) || String(a.program || '').localeCompare(String(b.program || ''));
+const judulCmp = (a, b) => String(a.judul).localeCompare(String(b.judul), 'id', { numeric: true, sensitivity: 'base' });
+/** Daftar tingkat yang ada isinya: [{ k, n }]. */
+function lvList(list) {
+  const m = {}; list.slice().sort(lvCmp).forEach(e => { const k = levelLabel(e); (m[k] = m[k] || { k: k, n: 0 }).n++; });
+  return Object.keys(m).map(k => m[k]);
+}
+function lvPills(list, cur, act) {
+  const l = lvList(list); if (l.length < 2) return '';
+  const b = (v, t, n) => '<button type="button" class="bk-jj' + (cur === v ? ' on' : '') + '" data-act="' + act + '" data-v="' + esc(v) + '" aria-pressed="' + (cur === v) + '">' + esc(t) + '<span>' + n + '</span></button>';
+  return '<div class="bk-jjs" role="group" aria-label="Kelas">' + b('', 'Semua kelas', list.length) + l.map(o => b(o.k, o.k, o.n)).join('') + '</div>';
+}
+/** Isi <select> ujian, dikelompokkan per tingkat. ket(e) = keterangan di belakang judul. */
+function ujianOpts(list, sel, ket) {
+  const l = list.slice().sort((a, b) => lvCmp(a, b) || judulCmp(a, b));
+  return lvList(l).map(o => '<optgroup label="' + esc(o.k) + '">' + l.filter(e => levelLabel(e) === o.k).map(e => '<option value="' + esc(e.id) + '"' + (sel === e.id ? ' selected' : '') + '>' + esc(e.judul) + (ket ? ' ' + esc(ket(e)) : '') + '</option>').join('') + '</optgroup>').join('');
+}
+/** Gambar ulang tanpa membuat kolom pencarian yang sedang diketik kehilangan kursor. */
+function jagaFokus(ids, fn) {
+  const a = document.activeElement, id = a && ids.indexOf(a.id) > -1 ? a.id : '', p = id ? a.selectionStart : 0, y = window.scrollY;
+  fn(); window.scrollTo(0, y);
+  const i = id && document.getElementById(id); if (i) { i.focus({ preventScroll: true }); i.setSelectionRange(p, p); }
+}
+const lvBadge = e => '<span class="ux-lv j-' + esc(String(e.jenjang).toLowerCase()) + '" aria-hidden="true">' + (e.kelas ? '<b>' + esc(e.kelas) + '</b><small>' + esc(e.jenjang) + '</small>' : '<small class="solo">' + esc(e.jenjang) + '</small>') + '</span>';
+const paketAll = () => (cache.pklist && cache.pklist.data) || [];
+const pembJual = e => e.akses !== 'les' && e.tampilPembahasan === 'beli' && num(e.hargaPembahasan) > 0;
+
 function aExams() {
   adminFrame('a-exams', 'Ujian & Soal');
   if (!cache.xlist) adminBody(skel(1, 60) + skel(4, 70));
-  swr('xlist', 'examList', {}, d => { if (S.route === 'a-exams') adminBody(examsAdminHtml(d)); }).catch(loadErr('retry-exams-a'));
-  swr('pklist', 'paketList', {}, () => { if (S.route === 'a-exams' && cache.xlist) adminBody(examsAdminHtml(cache.xlist.data)); }).catch(() => {});
+  const draw = () => { if (S.route === 'a-exams' && cache.xlist) jagaFokus(['ux-q', 'px-q'], () => { adminBody(examsAdminHtml(cache.xlist.data)); uxPaint(); }); };
+  swr('xlist', 'examList', {}, d => { if (!cache.xlist) cache.xlist = { data: d }; draw(); }).then(draw).catch(loadErr('retry-exams-a'));
+  swr('pklist', 'paketList', {}, () => draw()).then(draw).catch(() => {});
 }
 const SEL = { ex: new Set(), cd: new Set(), st: new Set() };
 const chk = (g, id, on) => '<input type="checkbox" class="chk" data-act="sel" data-g="' + g + '" data-id="' + esc(id) + '"' + (on ? ' checked' : '') + ' aria-label="Pilih">';
 /** Rincian harga satu ujian untuk admin: akses soal, pembahasan, dan total bila pembeli mengambil keduanya. */
 function hargaUjianHtml(e) {
-  const paid = e.akses === 'berbayar', hp = num(e.hargaPembahasan), jual = e.akses !== 'les' && e.tampilPembahasan === 'beli' && hp > 0;
+  const paid = e.akses === 'berbayar', jual = pembJual(e), hp = num(e.hargaPembahasan);
   const r = (a, b, c) => '<div' + (c ? ' class="' + c + '"' : '') + '><span>' + a + '</span><b>' + b + '</b></div>';
-  return '<div class="hrg">' + (paid ? r('Soal', rp(e.harga)) : '') + r('Pembahasan', jual ? rp(hp) : (e.tampilPembahasan === 'tidak' ? 'Tidak ada' : (paid ? 'Termasuk' : 'Gratis'))) + (paid && jual ? r('Total', rp(num(e.harga) + hp), 'tot') : '') + '</div>';
+  return '<div class="hrg">' + r('Soal', paid ? rp(e.harga) : 'Gratis') + r('Pembahasan', jual ? rp(hp) : (e.tampilPembahasan === 'tidak' ? 'Tidak ada' : (paid ? 'Termasuk' : 'Gratis'))) + (paid && jual ? r('Total', rp(num(e.harga) + hp), 'tot') : '') + '</div>';
+}
+function uxFilter() {
+  const q = XF.q.trim().toLowerCase();
+  const l = cache.xlist.data.filter(e => (!XF.lv || levelLabel(e) === XF.lv) && (!XF.ak || e.akses === XF.ak) &&
+    (!XF.st || (XF.st === 'kosong' ? noSoal(e) : XF.st === 'jadwal' ? examSoon(e) : e.status === XF.st)) &&
+    (!q || (e.judul + ' ' + levelLabel(e) + ' ' + (e.deskripsi || '')).toLowerCase().indexOf(q) > -1));
+  const bawaan = (a, b) => lvCmp(a, b) || judulCmp(a, b);
+  return l.sort(XF.s === 'baru' ? (a, b) => String(b.tglPosting || '').localeCompare(String(a.tglPosting || '')) || bawaan(a, b)
+    : XF.s === 'ramai' ? (a, b) => num(b.peserta) - num(a.peserta) || bawaan(a, b)
+    : XF.s === 'judul' ? judulCmp : bawaan);
+}
+function uxPage() {
+  const list = uxFilter(), pages = Math.max(1, Math.ceil(list.length / XF.pp)); XF.page = Math.min(Math.max(1, XF.page), pages);
+  const st = (XF.page - 1) * XF.pp; return { list: list, pages: pages, st: st, shown: list.slice(st, st + XF.pp) };
 }
 function examsAdminHtml(all) {
-  const XF = S.xf || (S.xf = { kelas: '', akses: '' });
-  SEL.ex.forEach(id => { if (!all.some(e => e.id === id)) SEL.ex.delete(id); });
-  const kelasOpts = Array.from(new Set(all.map(e => levelLabel(e)))).sort();
-  if (XF.kelas && kelasOpts.indexOf(XF.kelas) < 0) XF.kelas = '';
-  const d = all.filter(e => (!XF.kelas || levelLabel(e) === XF.kelas) && (!XF.akses || e.akses === XF.akses));
-  const filterBar = '<div class="glass pad row gap wrapf" style="margin-bottom:14px;padding:14px 18px"><span class="row gap-s sm" style="font-weight:700">' + ico('filter_list', 'sm') + 'Filter</span>' +
-    '<select class="inp" id="xf-k" style="width:auto;min-width:170px" aria-label="Filter kelas"><option value="">Semua kelas</option>' + kelasOpts.map(k => '<option value="' + esc(k) + '"' + (XF.kelas === k ? ' selected' : '') + '>' + esc(k) + '</option>').join('') + '</select>' +
-    '<select class="inp" id="xf-a" style="width:auto;min-width:200px" aria-label="Filter akses"><option value="">Semua akses</option><option value="trial"' + (XF.akses === 'trial' ? ' selected' : '') + '>Umum (Free Trial)</option><option value="les"' + (XF.akses === 'les' ? ' selected' : '') + '>Siswa login (Siswa Les)</option><option value="berbayar"' + (XF.akses === 'berbayar' ? ' selected' : '') + '>Berbayar</option></select>' +
-    '<span class="xs muted">' + d.length + ' dari ' + all.length + ' ujian</span></div>';
-  const nsel = SEL.ex.size;
-  return pageHead('Ujian TKA', all.length + ' paket ujian. Setiap ujian berisi soal yang diambil dari Bank Soal.', (nsel ? '<button class="btn btn-danger" data-act="ex-del-sel">' + ico('delete', 'sm') + 'Hapus terpilih (' + nsel + ')</button>' : '') + (all.length ? '<button class="btn btn-sec" style="color:var(--r-tx)" data-act="ex-del-all">' + ico('delete_sweep', 'sm') + 'Hapus semua ujian</button>' : '') + '<button class="btn btn-pri" data-act="ex-edit" data-id="">' + ico('add_circle', 'sm') + 'Buat Ujian</button>') +
-    guide('ujian', 'Cara menyiapkan ujian', [
+  const pk = paketAll(), tab = XF.tab, kosong = all.filter(noSoal).length, aktif = all.filter(e => e.status === 'aktif').length;
+  const t = (k, ic, lb, n) => '<button role="tab" aria-selected="' + (tab === k) + '" class="' + (tab === k ? 'on' : '') + '" data-act="ux-tab" data-t="' + k + '">' + ico(ic, 'sm') + lb + ' <span class="cnt">' + n + '</span></button>';
+  return pageHead('Ujian &amp; Soal', '<b>' + aktif + '</b> ujian aktif' + (all.length > aktif ? ', <b>' + (all.length - aktif) + '</b> draft' : '') + (kosong ? ', <b>' + kosong + '</b> belum punya soal' : '') + '.',
+    tab === 'paket' ? '<button class="btn btn-pri" data-act="pk-new">' + ico('add_circle', 'sm') + 'Buat Paket</button>' : '<button class="btn btn-pri" data-act="ex-edit" data-id="">' + ico('add_circle', 'sm') + 'Buat Ujian</button>') +
+    '<div class="tabs" style="margin-bottom:14px" role="tablist">' + t('ujian', 'quiz', 'Ujian', all.length) + t('paket', 'inventory_2', 'Paket Bundling', pk.length) + '</div>' +
+    (tab === 'paket' ? paketAdminHtml() : (all.length ? '<div id="ux-lv"></div><div class="glass pad ux-main">' + uxTools() + '<div id="ux-tbl"></div></div><div id="ux-bar"></div>' : '<div class="glass pad">' + empty('quiz', 'Belum ada ujian', 'Klik Buat Ujian, lalu ambil soalnya dari Bank Soal.') + '</div>') +
+    '<div style="margin-top:16px">' + guide('ujian', 'Cara menyiapkan ujian', [
       'Siapkan soal di menu <b>Bank Soal</b>. Soal yang memakai bacaan yang sama cukup ditautkan ke satu <b>wacana</b> (contoh: Wacana A untuk soal 1 s.d. 5).',
       'Klik <b>Buat Ujian</b>, lalu isi judul, kelas, durasi, dan jenis akses (Trial gratis, Siswa les, atau Berbayar).',
-      'Klik <b>Atur soal</b> di bawah judul ujian, lalu <b>Ambil dari Bank Soal</b>. Urutan soal bisa diatur dengan tombol panah.',
-      'Klik <b>Pratinjau</b> untuk melihat layar ujian persis seperti siswa, di ukuran laptop, tablet, atau HP. Jawaban di pratinjau tidak disimpan.',
-      'Pastikan status <b>Aktif</b> agar ujian tampil untuk siswa. Tombol <b>Hasil peserta</b> menampilkan skor setiap peserta.'
-    ]) +
-    filterBar + '<div class="glass pad">' + (d.length ? '<div class="tw"><table class="tbl"><thead><tr><th style="width:34px"><input type="checkbox" class="chk" data-act="sel-all" data-g="ex"' + (nsel && nsel === d.length ? ' checked' : '') + ' aria-label="Pilih semua"></th><th>Ujian</th><th>Jenjang</th><th>Durasi</th><th>Soal</th><th>Akses &amp; harga</th><th>Peserta</th><th>Status</th></tr></thead><tbody>' + d.map(e => '<tr class="ex-main' + (SEL.ex.has(e.id) ? ' row-sel' : '') + '"><td>' + chk('ex', e.id, SEL.ex.has(e.id)) + '</td><td style="max-width:300px"><b>' + esc(e.judul) + '</b><div class="xs muted" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(e.deskripsi || '') + '</div></td><td>' + esc(levelLabel(e)) + '</td><td class="tnum">' + e.durasi + ' mnt</td><td class="tnum">' + e.jumlahSoal + (!num(e.jumlahSoal) && e.status === 'aktif' ? '<div style="margin-top:4px" title="Selama belum ada soal, peserta melihat tombol Coming Soon yang tidak bisa ditekan">' + chip('Coming Soon', 'amber') + '</div>' : '') + '</td><td>' + sChip(e.akses) + hargaUjianHtml(e) + '</td><td class="tnum">' + e.peserta + '</td><td>' + sChip(e.status) + (e.tglTerbit ? '<div class="xs muted" style="margin-top:4px">' + (examSoon(e) ? 'Terjadwal ' : 'Terbit ') + esc(fmtDate(e.tglTerbit)) + '</div>' : '') + '</td></tr>' +
-    '<tr class="ex-act' + (SEL.ex.has(e.id) ? ' row-sel' : '') + '"><td></td><td colspan="7"><div class="ex-acts"><button class="btn btn-sec s" data-act="goto" data-to="a-q" data-id="' + esc(e.id) + '" title="Ambil soal dari Bank Soal dan atur urutannya">' + ico('edit_note', 'sm') + 'Atur soal</button><button class="btn btn-sec s" data-act="ex-preview" data-id="' + esc(e.id) + '" title="Lihat layar ujian seperti yang dilihat siswa">' + ico('visibility', 'sm') + 'Pratinjau</button>' +
-    '<span class="ex-sep" aria-hidden="true"></span><button class="btn btn-ghost xs-b" data-act="ex-results" data-id="' + esc(e.id) + '" title="Skor dan jawaban peserta">' + ico('leaderboard', 'sm') + 'Hasil peserta</button><button class="btn btn-ghost xs-b" data-act="ex-edit" data-id="' + esc(e.id) + '" title="Ubah judul, kelas, durasi, akses, dan harga">' + ico('edit', 'sm') + 'Ubah pengaturan</button><button class="btn btn-ghost xs-b danger-t" data-act="ex-del" data-id="' + esc(e.id) + '" title="Hapus ujian beserta soalnya">' + ico('delete', 'sm') + 'Hapus</button></div></td></tr>').join('') + '</tbody></table></div>' : (all.length ? empty('filter_alt_off', 'Tidak ada ujian', 'Tidak ada ujian yang cocok dengan filter.') : empty('quiz', 'Belum ada ujian', 'Buat ujian pertama, lalu tambahkan soal.'))) + '</div>' + paketAdminHtml();
+      'Klik <b>Atur soal</b> pada ujian itu, lalu <b>Ambil dari Bank Soal</b>. Urutan soal bisa diatur dengan tombol panah.',
+      'Tombol <b>Lainnya</b> berisi Pratinjau (layar ujian persis seperti siswa), Hasil peserta, Ubah pengaturan, Jadikan draft, dan Hapus.',
+      'Centang beberapa ujian untuk mengaktifkan, menjadikan draft, menggabungkan ke paket, atau menghapusnya sekaligus.'
+    ]) + '</div>');
 }
+function uxTools() {
+  const o = (v, t, s) => '<option value="' + v + '"' + (s === v ? ' selected' : '') + '>' + t + '</option>';
+  return '<div class="ux-tools"><div class="search">' + ico('search') + '<input class="inp" id="ux-q" placeholder="Cari judul ujian..." value="' + esc(XF.q) + '" autocomplete="off"></div>' +
+    '<select class="inp" id="ux-ak" aria-label="Jenis akses">' + o('', 'Akses', XF.ak) + o('berbayar', 'Berbayar', XF.ak) + o('trial', 'Free Trial', XF.ak) + o('les', 'Siswa Les', XF.ak) + '</select>' +
+    '<select class="inp" id="ux-st" aria-label="Status">' + o('', 'Status', XF.st) + o('aktif', 'Aktif', XF.st) + o('draft', 'Draft', XF.st) + o('jadwal', 'Terjadwal', XF.st) + o('kosong', 'Belum ada soal', XF.st) + '</select>' +
+    '<select class="inp" id="ux-s" aria-label="Urutan">' + o('', 'Urutan', XF.s) + o('baru', 'Terbaru dulu', XF.s) + o('judul', 'Judul A-Z', XF.s) + o('ramai', 'Peserta terbanyak', XF.s) + '</select></div>';
+}
+function uxRow(e) {
+  const on = SEL.ex.has(e.id), id = ' data-id="' + esc(e.id) + '"', np = paketAll().filter(p => p.ids.indexOf(e.id) > -1).length;
+  const m = (act, ic, t, x) => '<button type="button" role="menuitem" data-act="' + act + '"' + id + (x || '') + '>' + ico(ic, 'sm') + t + '</button>';
+  return '<article class="ux-r' + (on ? ' sel' : '') + '"' + id + '><label class="bk-ck">' + chk('ex', e.id, on) + '</label>' + lvBadge(e) +
+    '<div class="ux-i"><button type="button" class="ux-t" data-act="goto" data-to="a-q"' + id + ' title="Atur soal ujian ini">' + esc(e.judul) + '</button>' +
+    '<div class="ux-m">' + [noSoal(e) ? '' : num(e.jumlahSoal) + ' soal', num(e.durasi) + ' menit', num(e.peserta) + ' peserta', np ? 'ada di ' + np + ' paket' : '', e.tglTerbit ? (examSoon(e) ? 'terjadwal ' : 'terbit ') + esc(fmtDate(e.tglTerbit)) : ''].filter(Boolean).map(x => '<span>' + x + '</span>').join('') + '</div>' +
+    '<div class="ux-c">' + (e.program ? chip(e.program, 'purple') : '') + sChip(e.akses) + sChip(e.status) + (noSoal(e) ? '<span title="Selama belum ada soal, peserta melihat tombol Coming Soon yang tidak bisa ditekan">' + chip('Belum ada soal', 'red') + '</span>' : '') + '</div></div>' +
+    hargaUjianHtml(e) +
+    '<div class="ux-a"><button class="btn btn-sec s" data-act="goto" data-to="a-q"' + id + '>' + ico('edit_note', 'sm') + 'Atur soal</button><div class="ux-dd"><button type="button" class="btn btn-ghost s" data-act="ux-menu" aria-haspopup="menu" aria-expanded="false" aria-label="Menu lainnya untuk ' + esc(e.judul) + '">Lainnya' + ico('expand_more', 'sm') + '</button><div class="ux-mn" role="menu" hidden>' +
+    m('ex-preview', 'visibility', 'Pratinjau') + m('ex-results', 'leaderboard', 'Hasil peserta') + m('ex-edit', 'edit', 'Ubah pengaturan') + (e.status === 'aktif' ? m('ux-status', 'visibility_off', 'Jadikan draft', ' data-st="draft"') : m('ux-status', 'check_circle', 'Aktifkan', ' data-st="aktif"')) + m('ex-del', 'delete', 'Hapus ujian', ' class="danger-t"') + '</div></div></div></article>';
+}
+function uxPaint() {
+  const t = $('#ux-tbl'); if (!t || !cache.xlist) return;
+  const all = cache.xlist.data;
+  Array.from(SEL.ex).forEach(id => { if (!all.some(e => e.id === id)) SEL.ex.delete(id); });
+  if (XF.lv && !all.some(e => levelLabel(e) === XF.lv)) XF.lv = '';
+  const pl = $('#ux-lv .bk-jjs'), sx = pl ? pl.scrollLeft : 0; $('#ux-lv').innerHTML = lvPills(all, XF.lv, 'ux-lv'); if ($('#ux-lv .bk-jjs')) $('#ux-lv .bk-jjs').scrollLeft = sx;
+  const pg = uxPage(), list = pg.list, shown = pg.shown, grup = !XF.lv && !XF.s; let last = '';
+  t.innerHTML = list.length ? '<div class="bk-info"><label class="row gap-s sm"><input type="checkbox" class="chk" data-act="sel-all" data-g="ex"' + (shown.every(e => SEL.ex.has(e.id)) ? ' checked' : '') + '> Pilih halaman ini</label>' + (list.length > shown.length ? '<button type="button" class="bk-link" data-act="ux-semua">Pilih semua ' + list.length + ' ujian</button>' : '') + (XF.q || XF.ak || XF.st ? '<button type="button" class="bk-link" data-act="ux-reset">Hapus filter</button>' : '') + '<span class="xs muted ux-n">' + list.length + ' ujian</span></div>' +
+    '<div class="ux-list">' + shown.map(e => { const k = levelLabel(e); let h = ''; if (grup && k !== last) { last = k; h = '<h2 class="ux-g">' + esc(k) + '<span>' + list.filter(x => levelLabel(x) === k).length + ' ujian</span></h2>'; } return h + uxRow(e); }).join('') + '</div>' +
+    (pg.pages > 1 ? '<div class="pager-wrap ux-pg"><span class="xs muted">' + (pg.st + 1) + '&ndash;' + (pg.st + shown.length) + ' dari ' + list.length + '</span>' + pagerHtml(XF.page, pg.pages, 'ux-page') + '</div>' : '')
+    : empty('search_off', 'Ujian tidak ditemukan', 'Tidak ada ujian yang cocok dengan pencarian atau filter ini.', '<button class="btn btn-sec s" style="margin-top:10px" data-act="ux-reset">Hapus filter</button>');
+  const n = SEL.ex.size;
+  $('#ux-bar').innerHTML = n ? '<div class="bk-bar" role="toolbar" aria-label="Aksi ujian terpilih"><div class="row gap-s"><button class="icon-btn" data-act="ux-batal" aria-label="Batalkan pilihan" title="Batalkan pilihan">' + ico('close') + '</button><b>' + n + ' ujian dipilih</b></div><div class="row gap-s wrapf ux-bb"><button class="btn btn-sec s" data-act="ux-status" data-st="aktif">' + ico('check_circle', 'sm') + 'Aktifkan</button><button class="btn btn-sec s" data-act="ux-status" data-st="draft">' + ico('visibility_off', 'sm') + 'Jadikan draft</button><button class="btn btn-sec s" data-act="ux-paket">' + ico('inventory_2', 'sm') + 'Buat paket</button><button class="btn btn-sec s danger-t" data-act="ex-del-sel">' + ico('delete', 'sm') + 'Hapus</button></div></div>' : '';
+}
+function uxTutupMenu(kecuali) {
+  $$('.ux-mn:not([hidden])').forEach(m => { if (m === kecuali) return; m.hidden = true; m.classList.remove('up'); const b = m.previousElementSibling; if (b) b.setAttribute('aria-expanded', 'false'); const r = m.closest('.ux-r'); if (r) r.classList.remove('buka'); });
+}
+document.addEventListener('click', ev => { if (!ev.target.closest('[data-act="ux-menu"]')) uxTutupMenu(); });
+document.addEventListener('keydown', ev => { if (ev.key === 'Escape') { const m = $('.ux-mn:not([hidden])'); if (m) { const b = m.previousElementSibling; uxTutupMenu(); b.focus(); } } });
+/** Ganti status satu atau banyak ujian. Pengaturan lain dikirim ulang apa adanya. */
+async function uxStatus(ids, st) {
+  const l = cache.xlist.data.filter(e => ids.indexOf(e.id) > -1 && e.status !== st);
+  if (!l.length) { toast('Ujian sudah berstatus ' + (st === 'aktif' ? 'aktif' : 'draft') + '.', 'info'); return; }
+  if (l.length > 1 && !(await confirmBox((st === 'aktif' ? 'Aktifkan' : 'Jadikan draft') + ' <b>' + l.length + '</b> ujian terpilih?' + (st === 'aktif' ? ' Ujian akan tampil untuk peserta.' : ' Ujian tidak tampil untuk peserta sampai diaktifkan lagi.'), st === 'aktif' ? 'Aktifkan' : 'Jadikan draft', false, 'Ubah status ujian'))) return;
+  let n = 0;
+  try {
+    for (const e of l) {
+      await api('examSave', { id: e.id, judul: e.judul, jenjang: e.jenjang, kelas: e.kelas, program: e.program, durasi: e.durasi, akses: e.akses, harga: e.harga, status: st, deskripsi: e.deskripsi, tampilPembahasan: e.tampilPembahasan, hargaPembahasan: e.hargaPembahasan, acakSoal: e.acakSoal, acakOpsi: e.acakOpsi, tglTerbit: e.tglTerbit });
+      e.status = st; n++;
+    }
+    SEL.ex.clear(); toast(n + ' ujian ' + (st === 'aktif' ? 'diaktifkan' : 'dijadikan draft') + '.', 'success');
+  } finally { bust('xlist'); bust('pub'); bust('sdash'); bust('adash'); S.pub = null; ls.del('pf_pub'); if (S.route === 'a-exams') aExams(); }
+}
+
+/* ---------- PAKET BUNDLING ---------- */
+/** Harga normal bila isi paket dibeli satu per satu, termasuk pembahasannya. */
+const paketNormal = ids => ((cache.xlist && cache.xlist.data) || []).filter(e => ids.indexOf(e.id) > -1).reduce((a, e) => a + num(e.harga) + (pembJual(e) ? num(e.hargaPembahasan) : 0), 0);
 function paketAdminHtml() {
-  const l = (cache.pklist && cache.pklist.data) || [];
-  return '<div class="row between wrapf gap" style="margin:26px 0 12px"><div><h3 style="font-size:18px;font-weight:800">Paket Bundling</h3><p class="sm muted">Gabungkan beberapa ujian berbayar menjadi satu paket. Pembeli mendapat satu kode akses untuk semua ujian di dalamnya.</p></div><button class="btn btn-pri" data-act="pk-new">' + ico('add_circle', 'sm') + 'Buat Paket</button></div>' +
-    '<div class="glass pad">' + (l.length ? '<div class="tw"><table class="tbl"><thead><tr><th>Paket</th><th>Isi ujian</th><th>Harga</th><th>Status</th><th></th></tr></thead><tbody>' + l.map(p => '<tr><td style="max-width:260px"><b>' + esc(p.judul) + '</b><div class="xs muted">' + esc(p.deskripsi || '') + '</div></td><td class="sm">' + p.titles.map(esc).join('<br>') + '</td><td class="tnum">' + rp(p.harga) + '</td><td>' + sChip(p.status) + '</td><td><div class="acts"><button class="icon-btn" data-act="pk-edit" data-id="' + esc(p.id) + '" aria-label="Ubah">' + ico('edit') + '</button><button class="icon-btn danger" data-act="pk-del" data-id="' + esc(p.id) + '" aria-label="Hapus">' + ico('delete') + '</button></div></td></tr>').join('') + '</tbody></table></div>' : empty('inventory_2', 'Belum ada paket bundling', 'Buat paket dari minimal 2 ujian berbayar.')) + '</div>';
+  const l = paketAll();
+  return '<p class="sm muted" style="margin-bottom:14px">Satu paket berisi beberapa ujian berbayar. Pembeli mendapat satu kode akses untuk semua ujian di dalamnya, dan pembahasannya sudah termasuk.</p>' +
+    (l.length > 4 ? '<div class="search" style="margin-bottom:14px">' + ico('search') + '<input class="inp" id="px-q" placeholder="Cari nama paket atau ujian di dalamnya..." value="' + esc(XF.pq) + '" autocomplete="off"></div>' : '') +
+    '<div class="px-grid" id="px-grid">' + paketGrid() + '</div>';
 }
-function paketModal(id) {
-  const p = id ? ((cache.pklist && cache.pklist.data) || []).find(x => x.id === id) : null;
-  const paid = ((cache.xlist && cache.xlist.data) || []).filter(e => e.akses === 'berbayar');
+function paketGrid() {
+  const q = XF.pq.trim().toLowerCase(), l = paketAll().filter(p => !q || (p.judul + ' ' + p.titles.join(' ')).toLowerCase().indexOf(q) > -1);
+  if (!l.length) return '<div class="glass pad" style="grid-column:1/-1">' + (q ? empty('search_off', 'Paket tidak ditemukan', 'Coba kata kunci lain.') : empty('inventory_2', 'Belum ada paket bundling', 'Buat paket dari minimal 2 ujian berbayar.')) + '</div>';
+  return l.map(p => {
+    const normal = paketNormal(p.ids), hemat = normal > p.harga ? Math.round((1 - p.harga / normal) * 100) : 0, li = x => '<li>' + ico('check_circle', 'sm') + '<span>' + esc(x) + '</span></li>';
+    return '<article class="glass px"><div class="row between gap-s"><span class="row gap-s wrapf">' + sChip(p.status) + (hemat ? chip('Hemat ' + hemat + '%', 'amber') : '') + '</span><span class="row"><button class="icon-btn" data-act="pk-edit" data-id="' + esc(p.id) + '" aria-label="Ubah paket ' + esc(p.judul) + '" title="Ubah">' + ico('edit') + '</button><button class="icon-btn danger" data-act="pk-del" data-id="' + esc(p.id) + '" aria-label="Hapus paket ' + esc(p.judul) + '" title="Hapus">' + ico('delete') + '</button></span></div>' +
+      '<h3>' + esc(p.judul) + '</h3><div class="px-h"><b>' + rp(p.harga) + '</b>' + (hemat ? '<s>' + rp(normal) + '</s>' : '') + '<span>' + p.ids.length + ' ujian</span></div>' +
+      '<ul class="pk-list">' + p.titles.slice(0, 4).map(li).join('') + '</ul>' + (p.titles.length > 4 ? '<details class="pk-more"><summary>Lihat ' + (p.titles.length - 4) + ' ujian lainnya</summary><ul class="pk-list">' + p.titles.slice(4).map(li).join('') + '</ul></details>' : '') + '</article>';
+  }).join('');
+}
+function paketModal(id, awal) {
+  const p = id ? paketAll().find(x => x.id === id) : null, pilih = p ? p.ids : (awal || []);
+  const paid = ((cache.xlist && cache.xlist.data) || []).filter(e => e.akses === 'berbayar').sort((a, b) => lvCmp(a, b) || judulCmp(a, b));
   if (paid.length < 2) { toast('Buat minimal 2 ujian berjenis "Berbayar" dulu.', 'warn'); return; }
   openModal({
     title: p ? 'Ubah paket' : 'Buat paket bundling', body: '<input type="hidden" id="pk-id" value="' + esc(id || '') + '"><div class="field"><label class="lbl" for="pk-j">Nama paket</label><input class="inp" id="pk-j" maxlength="120" value="' + esc(p ? p.judul : '') + '"></div>' +
+      '<div class="field"><label class="lbl">Ujian dalam paket (pilih minimal 2)</label>' + (paid.length > 6 ? '<div class="search" style="margin-bottom:8px">' + ico('search') + '<input class="inp" id="pk-q" data-keep="1" placeholder="Cari ujian..." autocomplete="off"></div>' : '') + '<div class="pk-pick">' + lvList(paid).map(o => '<div class="pk-g"><b class="xs muted">' + esc(o.k) + '</b>' + paid.filter(e => levelLabel(e) === o.k).map(e => '<label class="row gap-s" data-cari="' + esc((e.judul + ' ' + o.k).toLowerCase()) + '"><input type="checkbox" class="chk pk-ex" value="' + esc(e.id) + '"' + (pilih.indexOf(e.id) > -1 ? ' checked' : '') + '><span>' + esc(e.judul) + ' <span class="xs muted">' + rp(e.harga) + (pembJual(e) ? ' + pembahasan ' + rp(e.hargaPembahasan) : '') + '</span></span></label>').join('') + '</div>').join('') + '</div><p class="sm" id="pk-sum" style="margin-top:8px"></p></div>' +
       '<div class="fg2"><div class="field"><label class="lbl" for="pk-h">Harga paket (Rp)</label><input class="inp" id="pk-h" type="number" min="1" value="' + (p ? p.harga : '') + '"></div><div class="field"><label class="lbl" for="pk-s">Status</label><select class="inp" id="pk-s"><option value="aktif">Aktif</option><option value="nonaktif"' + (p && p.status === 'nonaktif' ? ' selected' : '') + '>Nonaktif (disembunyikan)</option></select></div></div>' +
-      '<div class="field"><label class="lbl" for="pk-x">Deskripsi singkat</label><textarea class="inp" id="pk-x" rows="2" maxlength="600">' + esc(p ? p.deskripsi : '') + '</textarea></div>' +
-      '<div class="field"><label class="lbl">Ujian dalam paket (pilih minimal 2)</label><div class="pk-pick">' + paid.map(e => '<label class="row gap-s" style="padding:6px 0;cursor:pointer"><input type="checkbox" class="chk pk-ex" value="' + esc(e.id) + '"' + (p && p.ids.indexOf(e.id) > -1 ? ' checked' : '') + '><span>' + esc(e.judul) + ' <span class="xs muted">(' + rp(e.harga) + ')</span></span></label>').join('') + '</div></div>',
-    foot: '<button class="btn btn-ghost" data-act="modal-close">Batal</button><button class="btn btn-pri" data-act="pk-save">Simpan</button>'
+      '<div class="field"><label class="lbl" for="pk-x">Deskripsi singkat</label><textarea class="inp" id="pk-x" rows="2" maxlength="600">' + esc(p ? p.deskripsi : '') + '</textarea></div>',
+    foot: '<button class="btn btn-ghost" data-act="modal-close">Batal</button><button class="btn btn-pri" data-act="pk-save">Simpan</button>', onOpen: paketSum
   });
 }
+function paketSum() {
+  const el = $('#pk-sum'); if (!el) return; const ids = $$('.pk-ex:checked').map(x => x.value);
+  el.innerHTML = ids.length ? '<b>' + ids.length + ' ujian dipilih.</b> Harga normal dengan pembahasan ' + rp(paketNormal(ids)) + '.' : '<span class="muted">Belum ada ujian dipilih.</span>';
+}
+function paketCari(q) {
+  q = q.trim().toLowerCase(); $$('.pk-g').forEach(g => { let n = 0; $$('label', g).forEach(l => { const ok = !q || l.dataset.cari.indexOf(q) > -1; l.classList.toggle('hide', !ok); if (ok) n++; }); g.classList.toggle('hide', !n); });
+}
+const UX_ACT = {
+  'ux-tab': el => { XF.tab = el.dataset.t; aExams(); },
+  'ux-lv': el => { XF.lv = el.dataset.v; XF.page = 1; uxPaint(); },
+  'ux-page': el => { XF.page = num(el.dataset.p); uxPaint(); const t = $('.ux-main'); if (t) t.scrollIntoView({ block: 'start' }); },
+  'ux-reset': () => { Object.assign(XF, { q: '', ak: '', st: '', page: 1 }); aExams(); },
+  'ux-semua': () => { uxPage().list.forEach(e => SEL.ex.add(e.id)); uxPaint(); },
+  'ux-batal': () => { SEL.ex.clear(); uxPaint(); },
+  'ux-menu': el => {
+    const m = el.nextElementSibling, buka = m.hidden; uxTutupMenu(m); m.hidden = !buka; m.classList.remove('up'); el.setAttribute('aria-expanded', String(buka)); el.closest('.ux-r').classList.toggle('buka', buka);
+    if (buka) { if (m.getBoundingClientRect().bottom > window.innerHeight - 8 && el.getBoundingClientRect().top > m.offsetHeight + 80) m.classList.add('up'); $('button', m).focus({ preventScroll: true }); }
+  },
+  'ux-status': el => run(el, () => uxStatus(el.dataset.id ? [el.dataset.id] : Array.from(SEL.ex), el.dataset.st)),
+  'ux-paket': () => { const ids = cache.xlist.data.filter(e => SEL.ex.has(e.id) && e.akses === 'berbayar').map(e => e.id); if (ids.length < 2) { toast('Pilih minimal 2 ujian berbayar untuk dijadikan paket.', 'warn'); return; } if (ids.length < SEL.ex.size) toast('Hanya ujian berbayar yang dimasukkan ke paket.', 'info'); paketModal('', ids); }
+};
 async function savePaket() {
   const ids = Array.prototype.slice.call(document.querySelectorAll('.pk-ex:checked')).map(x => x.value);
   const ok = need('pk-j', 3) & mark('pk-h', num(val('pk-h')) <= 0);
@@ -1950,9 +2097,9 @@ function aQuestions() {
 }
 function examQShell() {
   const ex = QE.exam, n = QE.qs.length, nw = qBlocks(QE.qs).filter(b => b.wid).length;
-  return '<div class="row gap-s wrapf" style="margin-bottom:12px"><button class="btn btn-sec s" data-act="goto" data-to="a-exams">' + ico('arrow_back', 'sm') + 'Kembali ke daftar ujian</button>' + chip(ex.judul, 'blue') + '</div>' +
-    pageHead('Soal Ujian', 'Soal diambil dari Bank Soal. Untuk membuat atau mengubah isi soal, buka menu Bank Soal.', (n ? '<button class="btn btn-sec" data-act="eq-pv" title="Lihat layar ujian seperti siswa">' + ico('visibility', 'sm') + 'Pratinjau ujian</button>' : '') + '<button class="btn btn-sec" data-act="imp-open">' + ico('upload_file', 'sm') + 'Impor Excel</button>' + '<button class="btn btn-sec" data-act="goto" data-to="a-bq" data-id="">' + ico('add', 'sm') + 'Buat soal di Bank Soal</button><button class="btn btn-pri" data-act="bank-pick">' + ico('inventory_2', 'sm') + 'Ambil dari Bank Soal</button>') +
-    '<div class="glass pad">' + (n ? '<div class="row between wrapf gap" style="margin-bottom:10px"><p class="xs muted">' + n + ' soal di ujian ini' + (nw ? ', ' + nw + ' kelompok wacana' : '') + '</p>' + (ex.acakSoal === 'ya' ? chip('Urutan soal diacak per peserta', 'amber') : '') + '</div>' +
+  return '<div class="row gap-s wrapf" style="margin-bottom:12px"><button class="btn btn-sec s" data-act="goto" data-to="a-exams">' + ico('arrow_back', 'sm') + 'Kembali ke daftar ujian</button></div>' +
+    pageHead(esc(ex.judul), n + ' soal' + (nw ? ', ' + nw + ' kelompok wacana' : '') + '. Isi soal dibuat dan diubah di menu Bank Soal.', (n ? '<button class="btn btn-sec" data-act="eq-pv" title="Lihat layar ujian seperti siswa">' + ico('visibility', 'sm') + 'Pratinjau ujian</button>' : '') + '<button class="btn btn-sec" data-act="imp-open">' + ico('upload_file', 'sm') + 'Impor Excel</button>' + '<button class="btn btn-sec" data-act="goto" data-to="a-bq" data-id="">' + ico('add', 'sm') + 'Buat soal di Bank Soal</button><button class="btn btn-pri" data-act="bank-pick">' + ico('inventory_2', 'sm') + 'Ambil dari Bank Soal</button>') +
+    '<div class="glass pad">' + (n ? (ex.acakSoal === 'ya' ? '<div style="margin-bottom:10px">' + chip('Urutan soal diacak per peserta', 'amber') + '</div>' : '') +
       '<div class="note" style="margin-bottom:12px">' + ico('info', 'sm') + '<span>Nomor di sini adalah nomor yang dilihat siswa. Gunakan tombol panah untuk mengatur urutan. Soal yang memakai wacana yang sama selalu berurutan dan dipindah sebagai satu kelompok.' + (ex.acakSoal === 'ya' ? ' Karena acak soal aktif, kelompok wacana diacak sebagai satu blok sehingga wacana tidak pernah terpecah.' : '') + '</span></div>' +
       wcMapHtml() + eqBarHtml() + eqListHtml() : empty('inventory_2', 'Ujian ini belum punya soal', 'Klik Ambil dari Bank Soal untuk memilih soal. Soal dengan wacana yang sama otomatis diletakkan berurutan.')) + '</div>';
 }
@@ -2240,7 +2387,7 @@ async function codeGenModal() {
   const ex = await api('examList', {}); const pks = await api('paketList', {}); const paid = ex.filter(e => e.akses === 'berbayar').concat(pks.filter(p => p.status === 'aktif').map(p => ({ id: p.id, judul: 'Paket: ' + p.judul })));
   if (!paid.length) { toast('Belum ada ujian berbayar. Buat ujian berjenis "Berbayar" dulu.', 'warn'); return; }
   openModal({
-    title: 'Buat kode redeem', body: '<div class="field"><label class="lbl" for="cg-e">Ujian berbayar</label><select class="inp" id="cg-e">' + paid.map(e => '<option value="' + esc(e.id) + '">' + esc(e.judul) + '</option>').join('') + '</select></div><div class="field"><label class="lbl" for="cg-n">Jumlah kode (1-50)</label><input class="inp" id="cg-n" type="number" min="1" max="50" value="1"></div><div id="cg-res"></div>',
+    title: 'Buat kode redeem', body: '<div class="field"><label class="lbl" for="cg-e">Ujian berbayar</label><select class="inp" id="cg-e">' + ujianOpts(paid) + '</select></div><div class="field"><label class="lbl" for="cg-n">Jumlah kode (1-50)</label><input class="inp" id="cg-n" type="number" min="1" max="50" value="1"></div><div id="cg-res"></div>',
     foot: '<button class="btn btn-ghost" data-act="modal-close">Tutup</button><button class="btn btn-pri" data-act="code-gen-do">Buat kode</button>'
   });
 }
@@ -2595,7 +2742,7 @@ const BANK_ACT = {
   'bk-keujian': el => run(el, async () => {
     const d = await api('examList', {}); cache.xlist = { data: d, t: Date.now() };
     if (!d.length) { toast('Belum ada ujian. Buat dulu di menu Ujian & Soal.', 'warn'); return; }
-    openModal({ title: 'Masukkan ' + SEL.bk.size + ' soal ke ujian', body: '<label class="lbl" for="bu-x">Pilih ujian</label><select class="inp" id="bu-x">' + d.map(e => '<option value="' + esc(e.id) + '">' + esc(e.judul) + ' (' + num(e.jumlahSoal) + ' soal)</option>').join('') + '</select><p class="xs muted" style="margin-top:8px">Soal ditambahkan di urutan akhir. Soal yang sudah ada di ujian itu dilewati.</p>', foot: '<button class="btn btn-ghost" data-act="modal-close">Batal</button><button class="btn btn-pri" data-act="bk-keujian-ok">Masukkan</button>' });
+    openModal({ title: 'Masukkan ' + SEL.bk.size + ' soal ke ujian', body: '<label class="lbl" for="bu-x">Pilih ujian</label><select class="inp" id="bu-x">' + ujianOpts(d, '', e => '(' + num(e.jumlahSoal) + ' soal)') + '</select><p class="xs muted" style="margin-top:8px">Soal ditambahkan di urutan akhir. Soal yang sudah ada di ujian itu dilewati.</p>', foot: '<button class="btn btn-ghost" data-act="modal-close">Batal</button><button class="btn btn-pri" data-act="bk-keujian-ok">Masukkan</button>' });
   }),
   'bk-keujian-ok': el => run(el, async () => {
     const urut = cache.bk.data.questions.filter(x => SEL.bk.has(x.id)).map(x => x.id), id = val('bu-x'); let a = 0, s = 0;
@@ -3032,7 +3179,10 @@ const ACT = {
   'tcar-pp': () => { TC.paused = !TC.paused; TC.t = Date.now(); tcPaint(); },
   'pw-toggle': el => { const i = $('input', el.parentNode); if (!i) return; const show = i.type === 'password'; i.type = show ? 'text' : 'password'; el.innerHTML = ico(show ? 'visibility_off' : 'visibility'); },
   /* beranda & katalog */
-  'ex-j': el => { S.f.j = el.dataset.j; refreshExGrid(); },
+  'ex-j': el => { S.f.j = el.dataset.v || 'all'; S.f.n = CAT_N; refreshExGrid(); },
+  'cat-tab': el => { S.f.tab = el.dataset.t; S.f.n = CAT_N; if (S.route !== 'exams') { go('exams'); return; } const c = $('#ex-cat'); if (c) c.innerHTML = exCat(); },
+  'cat-more': () => { S.f.n += CAT_N; refreshExGrid(); },
+  'sx-more': () => { S.st.xn = (S.st.xn || CAT_N) + CAT_N; sxPaint(); },
   start: el => startExamById(el.dataset.id, el),
   buy: el => buyModal(el.dataset.id),
   'buy-send': el => run(el, () => sendPayment(el)),
@@ -3226,7 +3376,7 @@ const ACT = {
     if (!(await confirmBox('Hapus kode ' + el.dataset.k + '?', 'Hapus kode', true))) return;
     await api('codeDelete', { kode: el.dataset.k }); await refreshCodes(); toast('Kode dihapus.', 'success');
   }),
-  sel: el => { const set = SEL[el.dataset.g], id = el.dataset.id; if (set.has(id)) set.delete(id); else set.add(id); if (el.dataset.g === 'ex') adminBody(examsAdminHtml(cache.xlist.data)); else if (el.dataset.g === 'st') { adminBody(studentsShell(cache.slist.data)); paintStudents(); } else if (el.dataset.g === 'kp') { adminBody(cardShell()); paintCards(); } else if (el.dataset.g === 'bk') paintBank(); else paintPay(); },
+  sel: el => { const set = SEL[el.dataset.g], id = el.dataset.id; if (set.has(id)) set.delete(id); else set.add(id); if (el.dataset.g === 'ex') uxPaint(); else if (el.dataset.g === 'st') { adminBody(studentsShell(cache.slist.data)); paintStudents(); } else if (el.dataset.g === 'kp') { adminBody(cardShell()); paintCards(); } else if (el.dataset.g === 'bk') paintBank(); else paintPay(); },
   'kp-view': el => run(el, async () => { await needCfg(); const st = cache.slist.data.find(x => x.id === el.dataset.id); if (!st) return; openModal({ title: 'Kartu pembayaran les (kosong)', wide: true, body: kpHtml(st, KP.y), foot: '<button class="btn btn-ghost" data-act="modal-close">Tutup</button><button class="btn btn-pri" data-act="kp-print" data-id="' + esc(st.id) + '">' + ico('print', 'sm') + 'Cetak / Simpan PDF</button>' }); }),
   'kp-pay': el => run(el, async () => { await needCfg(); kpPayModal(el.dataset.id); }),
   'kp-pay-print': () => { const ns = $$('#modal .kpm:checked').map(x => num(x.dataset.n)); if (!ns.length) { toast('Pilih minimal satu bulan.', 'error'); return; } kpPrint([val('kpm-id')], ns); },
@@ -3235,7 +3385,7 @@ const ACT = {
   'kp-addr-save': el => run(el, async () => { const v = val('kp-addr').trim(); await api('configSave', { values: { ALAMAT: v } }); if (cache.cfg && cache.cfg.data) cache.cfg.data.ALAMAT = v; bust('cfg'); toast('Alamat tersimpan.', 'success'); }),
   'sel-all': el => {
     const g = el.dataset.g, set = SEL[g];
-    if (g === 'ex') { const ids = cache.xlist.data.map(e => e.id); if (ids.every(i => set.has(i))) set.clear(); else ids.forEach(i => set.add(i)); adminBody(examsAdminHtml(cache.xlist.data)); }
+    if (g === 'ex') { const ids = uxPage().shown.map(e => e.id); if (ids.every(i => set.has(i))) ids.forEach(i => set.delete(i)); else ids.forEach(i => set.add(i)); uxPaint(); }
     else if (g === 'bk') { const ids = bankPage().shown.map(x => x.id); if (ids.every(i => set.has(i))) ids.forEach(i => set.delete(i)); else ids.forEach(i => set.add(i)); paintBank(); }
     else if (g === 'kp') { const ids = kpList().map(x => x.id); if (ids.every(i => set.has(i))) ids.forEach(i => set.delete(i)); else ids.forEach(i => set.add(i)); adminBody(cardShell()); paintCards(); }
     else if (g === 'st') { const ids = stuList().map(s => s.id); if (ids.every(i => set.has(i))) ids.forEach(i => set.delete(i)); else ids.forEach(i => set.add(i)); adminBody(studentsShell(cache.slist.data)); paintStudents(); }
@@ -3260,10 +3410,6 @@ const ACT = {
     if (!(await confirmBox('Hapus <b>' + ks.length + '</b> kode redeem terpilih?', 'Hapus terpilih', true, 'Hapus kode terpilih?'))) return;
     let n = 0; for (let i = 0; i < ks.length; i += 150) { const d = await api('codeDelete', { kode: ks.slice(i, i + 150) }); n += d.deleted; }
     SEL.cd.clear(); await refreshCodes(); toast(n + ' kode dihapus.', 'success');
-  }),
-  'ex-del-all': el => run(el, async () => {
-    if (!(await confirmBox('Hapus <b>SELURUH</b> ujian TKA beserta semua soalnya? Tindakan ini tidak dapat dibatalkan.', 'Hapus semua ujian', true, 'Hapus seluruh ujian?'))) return;
-    const d = await api('examDelete', { all: true }); bust('xlist'); bust('ql:'); bust('pub'); bust('sdash'); if (S.route === 'a-exams') adminBody(examsAdminHtml([])); toast(d.deleted + ' ujian dihapus.', 'success'); go('a-exams');
   }),
   'code-del-all': el => run(el, async () => {
     if (!(await confirmBox('Hapus <b>SEMUA</b> kode redeem (tersedia dan terpakai)? Kode yang belum dipakai tidak dapat digunakan lagi.', 'Hapus semua kode', true, 'Hapus seluruh kode?'))) return;
@@ -3460,6 +3606,7 @@ document.addEventListener('submit', ev => {
 
 /* ---------- input & filter ---------- */
 const exSearch = debounce(() => refreshExGrid(), 150);
+const uxPaintD = debounce(() => uxPaint(), 120);
 const stuPaint = debounce(() => paintStudents(), 120);
 const billPaint = debounce(() => paintBilling(), 120);
 /** URL halaman hosting gambar (bukan berkas gambar) di kolom editor: minta server mengunduhnya ke Drive, lalu ganti barisnya. */
@@ -3477,7 +3624,11 @@ const bkPaintD = debounce(() => paintBank(), 120);
 const bpPaintD = debounce(() => paintPick(), 120);
 document.addEventListener('input', ev => {
   const t = ev.target, id = t.id || '';
-  if (id === 'ex-q') { S.f.q = t.value; exSearch(); }
+  if (id === 'ex-q') { S.f.q = t.value; S.f.n = CAT_N; exSearch(); }
+  else if (id === 'ux-q') { XF.q = t.value; XF.page = 1; uxPaintD(); }
+  else if (id === 'px-q') { XF.pq = t.value; const g = $('#px-grid'); if (g) g.innerHTML = paketGrid(); }
+  else if (id === 'pk-q') paketCari(t.value);
+  else if (id === 'sx-q') { S.st.xq = t.value; S.st.xn = CAT_N; sxPaint(); }
   else if (id === 'sf-q') { SF.q = t.value; stuPaint(); }
   else if (id === 'bf-q') { BF.q = t.value; billPaint(); }
   else if (id === 'kp-q') { KP.q = t.value; kpPaintD(); }
@@ -3516,7 +3667,10 @@ document.addEventListener('change', ev => {
   else if (id === 'qe-nk') { QE.navK = t.value; paintQE(); }
   else if (id === 'bk-pp') { KB.pp = [10, 15, 20, 30].indexOf(num(t.value)) > -1 ? num(t.value) : 10; KB.page = 1; ls.set('pf_kb_pp', String(KB.pp)); paintBank(); }
   else if (/^bp-[jtkw]$/.test(id)) { BP[id.slice(3)] = t.value; BP.n = 40; paintPick(); }
-  else if (id === 'xf-k' || id === 'xf-a') { (S.xf || (S.xf = {}))[id === 'xf-k' ? 'kelas' : 'akses'] = t.value; if (cache.xlist) adminBody(examsAdminHtml(cache.xlist.data)); }
+  else if (/^ux-(ak|st|s)$/.test(id)) { XF[id.slice(3)] = t.value; XF.page = 1; uxPaint(); }
+  else if (t.classList.contains('pk-ex')) paketSum();
+  else if (id === 'ex-ak') { S.f.ak = t.value; S.f.n = CAT_N; refreshExGrid(); }
+  else if (id === 'sx-s') { S.st.xs = t.value; S.st.xn = CAT_N; sxPaint(); }
   else if (id === 'ex-sort') { S.f.sort = t.value; refreshExGrid(); }
   else if (id === 'sf-j') { SF.j = t.value; paintStudents(); }
   else if (id === 'sf-s') { SF.st = t.value; paintStudents(); }
@@ -3617,7 +3771,7 @@ async function boot() {
    Berkas .xlsx dibaca di browser: teks, rumus LaTeX, pangkat/indeks, dan gambar yang ditempel di sel.
    Tidak ada yang tersimpan sebelum admin menekan tombol Impor di layar pemeriksaan.
    ===================================================================== */
-const IMP_TPL = 'template/Template-Bank-Soal.xlsx?v=202612262200';
+const IMP_TPL = 'template/Template-Bank-Soal.xlsx?v=202612262300';
 const IMP_LIB = 'js/vendor/fflate.min.js?v=0.8.4';
 const IMP_MAX = 300, IMP_KIRIM = 20;
 const IMP = { rows: [], wacana: {}, warn: [], file: '', ujian: '', dup: false, busy: false, selesai: 0 };
@@ -3899,7 +4053,7 @@ function impBuka() {
   if (!cache.xlist) api('examList', {}, { silent: true }).then(d => { cache.xlist = { data: d, t: Date.now() }; const s = $('#imp-uj'); if (s) s.outerHTML = impUjianSel(); }).catch(() => {});
 }
 function impUjianSel() {
-  return '<select class="inp" id="imp-uj"><option value="">Bank Soal saja</option>' + ((cache.xlist && cache.xlist.data) || []).map(e => '<option value="' + esc(e.id) + '"' + (IMP.ujian === e.id ? ' selected' : '') + '>Bank Soal + ujian: ' + esc(e.judul) + '</option>').join('') + '</select>';
+  return '<select class="inp" id="imp-uj"><option value="">Bank Soal saja</option>' + ujianOpts((cache.xlist && cache.xlist.data) || [], IMP.ujian).replace(/<option([^>]*)>/g, '<option$1>Bank Soal + ujian: ') + '</select>';
 }
 function impAwal() {
   openModal({
@@ -3968,7 +4122,7 @@ async function impSelesai(total, ujian) {
   }
   if (S.route === 'a-bank' || S.route === 'a-bq') { Object.assign(KB, { q: '', j: '', t: '', k: '', w: '', u: '', s: '', tab: 'soal', page: 99999 }); go('a-bank'); }
 }
-Object.assign(ACT, BANK_ACT, {
+Object.assign(ACT, BANK_ACT, UX_ACT, {
   'imp-open': () => impBuka(),
   'imp-ulang': () => { if (!IMP.busy) impAwal(); },
   'imp-pilih': el => { const i = document.createElement('input'); i.type = 'file'; i.accept = '.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'; i.onchange = () => run(el, () => impBaca(i.files[0])); i.click(); },
