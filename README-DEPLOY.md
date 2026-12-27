@@ -181,3 +181,7 @@ Ganti `Kode.gs`, deploy sebagai New version, lalu push folder `public` (versi be
 ## Pembaruan 2.14.1: pindah halaman selalu mulai dari atas
 
 Cukup push folder `public` (versi berkas 202612271400). `Kode.gs` sama dengan 2.14.0. Tombol "Lihat Semua Simulasi" dan perpindahan halaman lain sekarang selalu membuka bagian paling atas.
+
+## Pembaruan 2.14.2: deskripsi ujian tampil utuh
+
+Cukup push folder `public` (versi berkas 202612272230). `Kode.gs` sama dengan 2.14.0. Deskripsi di kartu ujian tidak lagi dibatasi dua baris.
