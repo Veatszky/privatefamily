@@ -169,3 +169,11 @@ Urutan pasang: `backupDatabase`, ganti `Kode.gs`, Deploy > Manage deployments > 
 
 Cukup push folder `public` (versi berkas 202612270045). `Kode.gs` sama dengan 2.13.0. Tombol "Buka hasil ujian terakhir" dihapus, dan catatan hasil yang tersimpan di perangkat peserta dibersihkan. Untuk melihat hasil lagi, peserta memasukkan kodenya di kolom kode redeem atau menu Buka Pembahasan.
 Peringatan hapus pembayaran kini menyebut pembelian pembahasan yang ikut terhapus.
+
+## Pembaruan 2.14.0: hapus per kategori dan mata pelajaran
+
+Ganti `Kode.gs`, deploy sebagai New version, lalu push folder `public` (versi berkas 202612271200). `Notifikasi.gs` tidak berubah.
+
+- Bank Soal: pilih kategori, lalu tekan **Hapus kategori**. Salinan soal di ujian tidak ikut terhapus. Bisa dibatasi pada soal yang belum dipakai, dan wacana yang tidak dipakai lagi bisa ikut dihapus.
+- Ujian & Soal dan katalog peserta: ujian bisa disaring menurut mata pelajaran. Mapel dibaca dari judul; bila tidak terbaca, isi kolom **Mata pelajaran** di Ubah pengaturan.
+- Sheet `Ujian` mendapat satu kolom baru, `mapel`, di ujung kanan. Kolom itu dibuat otomatis dan data lama tidak berubah.

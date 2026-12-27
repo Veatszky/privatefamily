@@ -14,7 +14,7 @@
 const TZ = 'Asia/Jakarta';
 const SESSION_TTL = 21600; // 6 jam (cache progres ujian)
 const TOKEN_TTL_MS = 12 * 3600 * 1000; // masa berlaku token login
-const APP_VERSION = '2.13.0';
+const APP_VERSION = '2.14.0';
 const PUB_CACHE_KEY = 'pf_pub_v1';
 const JENJANG = ['SD', 'SMP', 'SMA', 'SMK'];
 const JENJANG_BANK = ['SD', 'SMP', 'SMA', 'SMK', '4 SD', '5 SD', '6 SD', '7 SMP', '8 SMP', '9 SMP', '10 SMA', '11 SMA', '12 SMA', '10 SMK', '11 SMK', '12 SMK'];
@@ -38,7 +38,7 @@ const SCHEMA = {
   Users: ['id', 'nama', 'role', 'jenjang', 'kelas', 'wa', 'username', 'passHash', 'status', 'spp', 'createdAt', 'program'],
   Absensi: ['id', 'idSiswa', 'tanggal', 'status', 'catatan', 'createdAt'],
   Tagihan: ['id', 'idSiswa', 'bulan', 'nominal', 'status', 'tglBayar', 'linkBukti', 'catatan', 'createdAt', 'spp', 'biayaLain', 'rincian', 'diskon', 'diskonTipe', 'diskonNilai', 'tolak', 'buktiAt', 'trfNama', 'trfTgl', 'trfJam', 'trfMetode'],
-  Ujian: ['id', 'judul', 'jenjang', 'durasi', 'akses', 'harga', 'status', 'deskripsi', 'tampilPembahasan', 'createdAt', 'kelas', 'program', 'acakSoal', 'acakOpsi', 'tglTerbit', 'hargaPembahasan'],
+  Ujian: ['id', 'judul', 'jenjang', 'durasi', 'akses', 'harga', 'status', 'deskripsi', 'tampilPembahasan', 'createdAt', 'kelas', 'program', 'acakSoal', 'acakOpsi', 'tglTerbit', 'hargaPembahasan', 'mapel'],
   Soal: ['id', 'idUjian', 'urutan', 'tipe', 'teks', 'gambar', 'opsiA', 'opsiB', 'opsiC', 'opsiD', 'opsiE', 'kunci', 'bobot', 'pembahasan', 'createdAt', 'idBank', 'wacana', 'idWacana'],
   Bank: ['id', 'tipe', 'teks', 'gambar', 'opsiA', 'opsiB', 'opsiC', 'opsiD', 'opsiE', 'kunci', 'bobot', 'pembahasan', 'jenjang', 'kategori', 'sumber', 'createdAt', 'wacana', 'idWacana'],
   /* Wacana bersama: satu bacaan dipakai beberapa soal (mis. Wacana A untuk soal 1-5). Soal menautkannya lewat kolom idWacana. */
@@ -793,7 +793,7 @@ function itemOf_(id) {
 }
 
 function examPub_(r, jumlahSoal) {
-  return { id: r.id, judul: r.judul, jenjang: r.jenjang, kelas: r.kelas ? String(r.kelas) : '', program: r.program || '', durasi: num_(r.durasi), akses: r.akses, harga: num_(r.harga), deskripsi: r.deskripsi, jumlahSoal: jumlahSoal, tglTerbit: dateStr_(r.tglTerbit), tglPosting: postDate_(r), tampilPembahasan: pembMode_(r), hargaPembahasan: pembMode_(r) === 'beli' ? hargaPemb_(r) : 0 };
+  return { id: r.id, judul: r.judul, mapel: String(r.mapel || ''), jenjang: r.jenjang, kelas: r.kelas ? String(r.kelas) : '', program: r.program || '', durasi: num_(r.durasi), akses: r.akses, harga: num_(r.harga), deskripsi: r.deskripsi, jumlahSoal: jumlahSoal, tglTerbit: dateStr_(r.tglTerbit), tglPosting: postDate_(r), tampilPembahasan: pembMode_(r), hargaPembahasan: pembMode_(r) === 'beli' ? hargaPemb_(r) : 0 };
 }
 
 // ============================================================
@@ -1872,6 +1872,7 @@ function examSave_(p) {
     const jj = (JENJANG.indexOf(p.jenjang) > -1 || p.jenjang === 'Umum') ? p.jenjang : 'SMA';
     const kk = (KELAS_UJIAN[jj] || []).indexOf(Math.round(num_(p.kelas))) > -1 ? String(Math.round(num_(p.kelas))) : '';
     const fields = { judul: judul, jenjang: jj, kelas: kk, program: (jj === 'SMA' && PROGRAM.indexOf(p.program) > -1) ? p.program : '', durasi: durasi, akses: p.akses, harga: harga, status: p.status === 'draft' ? 'draft' : 'aktif', deskripsi: str_(p.deskripsi, 400), tampilPembahasan: tp, hargaPembahasan: hpemb, acakSoal: p.acakSoal === 'ya' ? 'ya' : 'tidak', acakOpsi: p.acakOpsi === 'ya' ? 'ya' : 'tidak', tglTerbit: /^\d{4}-\d{2}-\d{2}$/.test(String(p.tglTerbit || '')) ? String(p.tglTerbit) : '' };
+    if (p.mapel !== undefined) fields.mapel = str_(p.mapel, 40); /* tampilan versi lama tidak mengirim mapel: isian yang ada dibiarkan */
     let id = p.id;
     if (id) updateRow_(t, byId_(t, id), fields);
     else { id = uuid_(); fields.id = id; fields.createdAt = nowIso_(); append_('Ujian', [fields]); }
@@ -2149,6 +2150,7 @@ function bankAtur_(p) {
   });
 }
 
+/** Hapus soal dari Bank Soal. Salinannya di ujian tetap ada. p.wacana: wacana milik soal yang dihapus ikut dibuang, hanya bila tidak dipakai soal lain di bank maupun di ujian. */
 function bankDelete_(p) {
   return withLock_(function () {
     const t = readTable_('Bank');
@@ -2157,9 +2159,21 @@ function bankDelete_(p) {
     else (Array.isArray(p.ids) ? p.ids : [p.id]).slice(0, 1000).forEach(function (i) { want[String(i)] = true; });
     const hit = t.rows.filter(function (r) { return want[r.id]; });
     let cand = []; hit.forEach(function (r) { cand = cand.concat(soalIds_(r)); });
-    rewrite_(t, t.rows.filter(function (r) { return !want[r.id]; }));
+    const sisa = t.rows.filter(function (r) { return !want[r.id]; });
+    if (hit.length) rewrite_(t, sisa);
+    let nw = 0;
+    if (p.wacana && hit.length) {
+      const lepas = {}; hit.forEach(function (r) { if (r.idWacana) lepas[String(r.idWacana)] = true; });
+      sisa.concat(readTable_('Soal').rows).forEach(function (r) { delete lepas[String(r.idWacana || '')]; });
+      if (Object.keys(lepas).length) {
+        const wt = readTable_('Wacana'), buang = wt.rows.filter(function (w) { return lepas[String(w.id)]; });
+        buang.forEach(function (w) { cand = cand.concat(driveIdsIn_([w.isi])); });
+        if (buang.length) rewrite_(wt, wt.rows.filter(function (w) { return !lepas[String(w.id)]; }));
+        nw = buang.length;
+      }
+    }
     trashUnreferenced_(cand);
-    return { deleted: hit.length };
+    return { deleted: hit.length, wacana: nw };
   });
 }
 

@@ -1023,3 +1023,12 @@ select.inp{max-width:100%}
 }
 .py-r .hrg span{white-space:nowrap}
 @media (max-width:760px){.py-r .hrg div{justify-content:flex-start}}
+/* 2.14.0: saring mapel dan hapus kategori */
+.bk-jjs.mp{margin-top:-4px}.bk-jjs.mp .bk-jj{height:34px;padding:0 12px;font-weight:600}
+.bk-jjs.mp .bk-jj.on{background:var(--pri-soft,rgba(37,99,235,.14));border-color:var(--pri);color:var(--text)}.bk-jjs.mp .bk-jj.on span{color:inherit}
+.kd-o{display:flex;gap:12px;align-items:flex-start;padding:12px 14px;margin-top:10px;border:1px solid var(--border);border-radius:14px;cursor:pointer}
+.kd-o:has(input:checked){border-color:var(--pri)}
+.kd-o input{flex:none;margin-top:2px}.kd-o input[type=radio]{width:18px;height:18px;accent-color:var(--pri)}
+.kd-o small{display:block;margin-top:2px;color:var(--muted);font-size:12.5px}
+.kd-o.hide{display:none}
+@media (max-width:620px){.bk-kl{display:none}.bk-h>.row{flex-wrap:wrap;gap:6px}.bk-h>.row .btn{padding:0 11px}.bk-h [data-act="bk-nama"] .ms{display:none}}
