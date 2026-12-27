@@ -916,7 +916,7 @@ function loadJs(src) {
   });
   return _JS[src];
 }
-const LIB_QR = 'js/vendor/qrcode.min.js?v=202612271200', LIB_JSQR = 'js/vendor/jsQR.min.js?v=202612271200';
+const LIB_QR = 'js/vendor/qrcode.min.js?v=202612271400', LIB_JSQR = 'js/vendor/jsQR.min.js?v=202612271400';
 const QIMG = {}; /* gambar QR terakhir per form: { data, nominal, nama } */
 const QSEQ = {};
 const QPEND = {}; /* nominal + teks QRIS per form yang QR-nya digambar saat dibuka */
@@ -3237,6 +3237,7 @@ function goNow(route, params) {
   { const a = $('#app'); if (a) { a.classList.remove('pg-in'); void a.offsetWidth; a.classList.add('pg-in'); } }
   if (S.user && !S.prefetched) { S.prefetched = true; prefetch(); }
   try { PAGES[route](); } catch (e) { setApp(errBox('Terjadi kesalahan tampilan: ' + e.message)); if (window.console) console.error(e); }
+  window.scrollTo(0, 0); /* sekali lagi setelah isi berganti, karena tinggi halaman berubah */
 }
 function scrollSection(id) {
   const m = $('#mmenu'); if (m) m.classList.remove('open');
@@ -3890,7 +3891,7 @@ async function boot() {
    Berkas .xlsx dibaca di browser: teks, rumus LaTeX, pangkat/indeks, dan gambar yang ditempel di sel.
    Tidak ada yang tersimpan sebelum admin menekan tombol Impor di layar pemeriksaan.
    ===================================================================== */
-const IMP_TPL = 'template/Template-Bank-Soal.xlsx?v=202612271200';
+const IMP_TPL = 'template/Template-Bank-Soal.xlsx?v=202612271400';
 const IMP_LIB = 'js/vendor/fflate.min.js?v=0.8.4';
 const IMP_MAX = 300, IMP_KIRIM = 20;
 const IMP = { rows: [], wacana: {}, warn: [], file: '', ujian: '', dup: false, busy: false, selesai: 0 };

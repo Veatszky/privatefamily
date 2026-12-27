@@ -177,3 +177,7 @@ Ganti `Kode.gs`, deploy sebagai New version, lalu push folder `public` (versi be
 - Bank Soal: pilih kategori, lalu tekan **Hapus kategori**. Salinan soal di ujian tidak ikut terhapus. Bisa dibatasi pada soal yang belum dipakai, dan wacana yang tidak dipakai lagi bisa ikut dihapus.
 - Ujian & Soal dan katalog peserta: ujian bisa disaring menurut mata pelajaran. Mapel dibaca dari judul; bila tidak terbaca, isi kolom **Mata pelajaran** di Ubah pengaturan.
 - Sheet `Ujian` mendapat satu kolom baru, `mapel`, di ujung kanan. Kolom itu dibuat otomatis dan data lama tidak berubah.
+
+## Pembaruan 2.14.1: pindah halaman selalu mulai dari atas
+
+Cukup push folder `public` (versi berkas 202612271400). `Kode.gs` sama dengan 2.14.0. Tombol "Lihat Semua Simulasi" dan perpindahan halaman lain sekarang selalu membuka bagian paling atas.

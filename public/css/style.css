@@ -389,7 +389,8 @@ html:has(body.print-res),body.print-res{background:#fff!important}
 .stars{display:inline-flex;gap:2px;font-size:18px;line-height:1}.stars i{font-style:normal;color:#cbd5e1}.stars i.on{color:#f59e0b}
 .star-pick{display:flex;gap:4px}.star-pick button{background:none;border:0;font-size:36px;line-height:1;color:#cbd5e1;cursor:pointer;padding:2px 4px;transition:transform .12s,color .12s}.star-pick button.on{color:#f59e0b}.star-pick button:hover{transform:scale(1.15)}
 .inv-sign{margin:26px 0 0 auto;width:260px;text-align:center;font-size:13px;color:#5b667a}.inv-sign .inv-line{height:70px;border-bottom:1.5px solid #1a2233;margin-bottom:6px}.inv-sign b{display:block;color:#1a2233;font-size:14px}
-html{scroll-behavior:smooth}
+/* gulir halus hanya dipakai lewat behavior:'smooth' di app.js; bila dipasang di sini, scrollTo(0,0) saat pindah halaman ikut dianimasikan lalu terputus di tengah */
+html{scroll-behavior:auto}
 a,button,[data-act],select,label,input{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 @keyframes pgin{from{opacity:.35;transform:translateY(6px)}to{opacity:1;transform:none}}
 #app.pg-in{animation:pgin .22s ease-out}
